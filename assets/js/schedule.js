@@ -118,7 +118,8 @@ export function pickupTimes(stopIndex, day, now = new Date()) {
   const isToday = dateKey(day) === dateKey(now);
   const nowMin = now.getHours() * 60 + now.getMinutes() + 2;
   const out = [];
-  for (let dep = start; dep < last; dep += LOOP_MIN) {
+  // Every run is back at Curtis Center by closing time.
+  for (let dep = start; dep + LOOP_MIN <= last; dep += LOOP_MIN) {
     const m = dep + STOP_OFFSETS[stopIndex];
     if (isToday && m < nowMin) continue;
     const h = Math.floor(m / 60), mm = m % 60;

@@ -1,4 +1,4 @@
-import { STOPS, SCHEDULE, dayKey, simNow, getShuttleState, formatClock, pickupTimes, STOP_OFFSETS } from './schedule.js?v=2';
+import { STOPS, SCHEDULE, dayKey, simNow, getShuttleState, formatClock, pickupTimes, STOP_OFFSETS } from './schedule.js?v=3';
 
 const { gsap } = window;
 const $ = (s, root = document) => root.querySelector(s);
