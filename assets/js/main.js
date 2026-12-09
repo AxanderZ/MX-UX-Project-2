@@ -14,7 +14,7 @@ document.documentElement.classList.add('js');
 let map = null;
 const mapEl = $('[data-map]');
 // Bump ?v= with map changes: GitHub Pages lets browsers cache files for 10 minutes.
-const mapReady = import('./map.js?v=3')
+const mapReady = import('./map.js?v=4')
   .then(async (mod) => ({
     map: await mod.createMap({ container: mapEl, canvas: $('[data-map-canvas]'), labels: $('[data-map-labels]') }),
     REST: mod.REST,
@@ -89,6 +89,9 @@ const modeThumb = $('[data-mode-thumb]');
 let mapMode = 'trip';
 function placeThumb() {
   const on = modeBtns.find((b) => b.dataset.mode === mapMode);
+  // 'free' (the map was moved by hand) selects no view; tapping one recenters.
+  modeThumb.style.opacity = on ? '' : '0';
+  if (!on) return;
   modeThumb.style.width = `${on.offsetWidth}px`;
   modeThumb.style.transform = `translateX(${on.offsetLeft}px)`;
 }
@@ -265,16 +268,24 @@ mapReady.then((res) => {
   map = res.map;
   renderState();
   syncInsets(false);
-  if (reduced) { map.setMode(mapMode); return; }
+  map.onFree = () => {
+    mapMode = 'free';
+    modeBtns.forEach((x) => x.setAttribute('aria-pressed', 'false'));
+    placeThumb();
+  };
+  const settle = () => { if (mapMode !== 'free') map.setMode(mapMode); map.setInteractive(true); };
+  if (reduced) { settle(); return; }
   const { REST } = res;
   Object.assign(map.view, { polar: 0.05, azimuth: -0.4, zoom: 1.35, draw: 0, stops: 0, rise: 0, shuttle: 0 });
-  gsap.timeline()
+  const intro = gsap.timeline()
     .to(map.view, { polar: REST.polar, azimuth: REST.azimuth, zoom: 1, duration: 3.2, ease: 'expo.inOut' }, 0)
     .to(map.view, { rise: 1, duration: 2.4, ease: 'power3.out' }, 0.5)
     .to(map.view, { draw: 1, duration: 2.2, ease: 'power2.inOut' }, 1.1)
     .to(map.view, { stops: 1, duration: 1.2, ease: 'power2.out' }, 1.7)
     .to(map.view, { shuttle: 1, duration: 0.9, ease: 'back.out(2.2)' }, 2.6)
-    .add(() => map.setMode(mapMode), 3.4);
+    .add(settle, 3.4);
+  // Touching the map mid-intro skips to the end, so the gesture starts at once.
+  map.onWake = () => intro.progress(1);
 });
 
 window.addEventListener('load', () => syncInsets(false));

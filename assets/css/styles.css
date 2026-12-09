@@ -151,7 +151,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* ---------- Stage and map ---------- */
 .stage { position: fixed; inset: 0; isolation: isolate; }
-.map { position: absolute; inset: 0; z-index: 0; }
+.map {
+  position: absolute; inset: 0; z-index: 0;
+  /* The map handles its own drag and pinch: no page scroll, zoom or text selection. */
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.map.is-interactive { cursor: grab; }
+.map.is-grabbing { cursor: grabbing; }
 .map-canvas { width: 100%; height: 100%; }
 .map-shade {
   position: absolute; inset: 0 0 auto; height: 160px; pointer-events: none;
@@ -188,7 +194,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   bottom: calc(var(--tab-total) + var(--live-h, 200px) + 12px);
   display: flex; align-items: center; justify-content: flex-end; gap: 8px;
   transition: opacity 0.3s var(--ease-out), visibility 0.3s;
+  pointer-events: none; /* the empty part of the row lets touches through to the map */
 }
+.map-controls > * { pointer-events: auto; }
 body:not([data-view='live']) .map-controls { opacity: 0; visibility: hidden; }
 .live-pill {
   display: none; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px;
@@ -218,7 +226,7 @@ body:not([data-view='live']) .map-controls { opacity: 0; visibility: hidden; }
 .map-modes button[aria-pressed='true'] { color: var(--black); }
 .map-modes-thumb {
   position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 999px; background: var(--white);
-  transition: transform 0.5s var(--ease-out), width 0.5s var(--ease-out);
+  transition: transform 0.5s var(--ease-out), width 0.5s var(--ease-out), opacity 0.3s var(--ease-out);
 }
 .map-credit {
   position: absolute; z-index: 3; right: var(--gutter); top: calc(var(--header-h) + env(safe-area-inset-top) + 4px);

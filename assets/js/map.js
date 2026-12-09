@@ -316,7 +316,8 @@ export async function createMap({ container, canvas, labels }) {
 
   const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
   const insets = { top: 0, bottom: 0, left: 0 };
-  let width = 1, height = 1;
+  let width = 1, height = 1, left = 0, top = 0;
+  let driftT = 0; // clock for the idle drift; paused while the map is moved by hand
   let progress = 0;
   let mode = 'route';
   let visible = true;
@@ -335,6 +336,8 @@ export async function createMap({ container, canvas, labels }) {
     const r = container.getBoundingClientRect();
     width = Math.max(1, r.width);
     height = Math.max(1, r.height);
+    left = r.left;
+    top = r.top;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, width < 700 ? 1.75 : 2));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
@@ -407,6 +410,7 @@ export async function createMap({ container, canvas, labels }) {
 
   const tripPts = Array.from({ length: 37 }, () => new THREE.Vector2());
   function desiredFrame(d, nextD) {
+    if (mode === 'free') return cam; // moved by hand: hold where the user put it
     if (mode === 'route') return routeFrame;
     if (mode === 'shuttle') return { x: shuttlePos.x, z: shuttlePos.z, dist: 30 };
     // Trip: the shuttle plus the road ahead to its next stop.
@@ -429,6 +433,20 @@ export async function createMap({ container, canvas, labels }) {
     return { x, y };
   }
 
+  // Put the camera where `cam` and the view say. Gestures call it too, so a raycast
+  // between frames sees exactly what the next frame will draw.
+  function aim() {
+    const dist = cam.dist * view.zoom;
+    target.set(cam.x, 0, cam.z);
+    const az = view.azimuth + (view.drift && !reducedMotion ? Math.sin(driftT * 0.05) * 0.05 : 0) + pointer.sx * 0.05;
+    const polar = THREE.MathUtils.clamp(view.polar + pointer.sy * 0.03, 0.02, 1.2);
+    placeCamera(dist, polar, az, target);
+    camera.near = Math.max(0.2, dist * 0.02);
+    camera.far = dist * 8;
+    camera.updateProjectionMatrix();
+    return dist;
+  }
+
   const clock = new THREE.Clock();
   function frame() {
     raf = requestAnimationFrame(frame);
@@ -436,8 +454,13 @@ export async function createMap({ container, canvas, labels }) {
     const dt = Math.min(0.1, clock.getDelta());
     const t = clock.elapsedTime;
 
-    pointer.sx += (pointer.x - pointer.sx) * 0.04;
-    pointer.sy += (pointer.y - pointer.sy) * 0.04;
+    // Hover parallax and drift hold still in free mode, so the ground never slips under a finger.
+    if (mode !== 'free') {
+      pointer.sx += (pointer.x - pointer.sx) * 0.04;
+      pointer.sy += (pointer.y - pointer.sy) * 0.04;
+      driftT += dt;
+    }
+    glide(dt);
 
     // Ease the camera toward the framing for the current mode.
     const { d, nextD } = distanceAt(progress);
@@ -455,14 +478,7 @@ export async function createMap({ container, canvas, labels }) {
     shuttleRoot.position.copy(shuttlePos);
     shuttle.rotation.y = Math.atan2(tangent.x, tangent.y);
 
-    const dist = cam.dist * view.zoom;
-    target.set(cam.x, 0, cam.z);
-    const az = view.azimuth + (view.drift && !reducedMotion ? Math.sin(t * 0.05) * 0.05 : 0) + pointer.sx * 0.05;
-    const polar = THREE.MathUtils.clamp(view.polar + pointer.sy * 0.03, 0.02, 1.2);
-    placeCamera(dist, polar, az, target);
-    camera.near = Math.max(0.2, dist * 0.02);
-    camera.far = dist * 8;
-    camera.updateProjectionMatrix();
+    const dist = aim();
 
     // World units per CSS pixel at the target; drives the zoom-aware sizes.
     const wpp = (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / height;
@@ -527,14 +543,239 @@ export async function createMap({ container, canvas, labels }) {
     }, { passive: true });
   }
 
+  /* ---------- Drag to pan; pinch, scroll or double-tap to zoom ---------- */
+  // Direct manipulation: the ground point under the finger (or between two fingers) stays
+  // under it. Gestures write straight into `cam` and re-aim the camera, with no easing in
+  // the way, so the next frame already shows the move. Moving the map switches to 'free'
+  // mode, which holds the camera until a view button is tapped.
+  const raycaster = new THREE.Raycaster();
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const ndc = new THREE.Vector2();
+  const hit = new THREE.Vector3();
+  const box = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  for (const p of pathPts) {
+    box.minX = Math.min(box.minX, p.x); box.maxX = Math.max(box.maxX, p.x);
+    box.minZ = Math.min(box.minZ, p.y); box.maxZ = Math.max(box.maxZ, p.y);
+  }
+  const margin = Math.max(box.maxX - box.minX, box.maxZ - box.minZ) * 0.5;
+  const MIN_DIST = 6;
+  const maxDist = () => Math.max(160, (routeFrame ? routeFrame.dist : 300) * 1.6);
+  const clampDist = (v) => THREE.MathUtils.clamp(v, MIN_DIST, maxDist());
+
+  const touches = new Map(); // pointerId -> { x, y, x0, y0 }
+  let interactive = false;
+  let grab = null;    // ground point held under the finger(s), plus pinch start
+  let press = null;   // a lone finger that hasn't moved past the slop yet: tap or drag?
+  let twoTap = null;  // two fingers down: a two-finger tap zooms out
+  let lastTap = null;
+  let fling = null;   // momentum after a flick
+  let zoomTo = null;  // eased zoom for wheel notches and double-taps
+  let pinchG = null;  // Safari trackpad pinch
+  const trail = [];   // recent camera positions, for the flick speed
+
+  function groundAt(x, y, out) {
+    ndc.set(((x - left) / width) * 2 - 1, -((y - top) / height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    return raycaster.ray.intersectPlane(groundPlane, out);
+  }
+
+  // Slide the camera so ground point (gx, gz) sits under screen point (x, y).
+  function holdAt(x, y, gx, gz) {
+    aim();
+    if (!groundAt(x, y, hit)) return;
+    cam.x = THREE.MathUtils.clamp(cam.x + gx - hit.x, box.minX - margin, box.maxX + margin);
+    cam.z = THREE.MathUtils.clamp(cam.z + gz - hit.z, box.minZ - margin, box.maxZ + margin);
+    aim();
+  }
+
+  function zoomAround(x, y, dist) {
+    aim();
+    if (!groundAt(x, y, hit)) return;
+    const gx = hit.x, gz = hit.z;
+    cam.dist = clampDist(dist);
+    holdAt(x, y, gx, gz);
+  }
+
+  function goFree() {
+    if (mode === 'free') return;
+    mode = 'free';
+    api.onFree?.();
+  }
+
+  // Any new touch stops a glide or an eased zoom at once.
+  function stopMotion() { fling = null; zoomTo = null; }
+
+  // The intro ignores input; touching the map skips it so the gesture starts right away.
+  function ready() {
+    if (!interactive) api.onWake?.();
+    return interactive;
+  }
+
+  function centroid() {
+    const [a, b] = touches.values();
+    if (!b) return { x: a.x, y: a.y, span: 0 };
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.hypot(a.x - b.x, a.y - b.y) };
+  }
+
+  // Fresh anchor for the fingers now down, so adding or lifting one never jumps the map.
+  function regrab() {
+    trail.length = 0;
+    if (!touches.size) { grab = null; return; }
+    aim();
+    const c = centroid();
+    grab = groundAt(c.x, c.y, hit) ? { gx: hit.x, gz: hit.z, span: c.span, dist: cam.dist } : null;
+  }
+
+  container.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!ready()) return;
+    try { container.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+    stopMotion();
+    if (touches.size === 1) {
+      // Anchor at the press, so once past the slop the map catches up to the finger exactly.
+      press = { x: e.clientX, y: e.clientY };
+      twoTap = null;
+    } else {
+      press = null;
+      goFree();
+      const c = centroid();
+      twoTap = touches.size === 2 ? { t: e.timeStamp, x: c.x, y: c.y, moved: false } : null;
+    }
+    regrab();
+  });
+
+  container.addEventListener('pointermove', (e) => {
+    const t = touches.get(e.pointerId);
+    if (!t) return;
+    t.x = e.clientX;
+    t.y = e.clientY;
+    if (twoTap && Math.hypot(t.x - t.x0, t.y - t.y0) > 10) twoTap.moved = true;
+    if (press) {
+      if (Math.hypot(t.x - press.x, t.y - press.y) < (e.pointerType === 'mouse' ? 3 : 6)) return;
+      press = null;
+      goFree();
+      container.classList.add('is-grabbing');
+    }
+    if (!grab) return;
+    const c = centroid();
+    if (grab.span) cam.dist = clampDist((grab.dist * grab.span) / Math.max(1, c.span));
+    holdAt(c.x, c.y, grab.gx, grab.gz);
+    trail.push({ t: e.timeStamp, x: cam.x, z: cam.z });
+    while (trail.length > 2 && e.timeStamp - trail[0].t > 100) trail.shift();
+  });
+
+  function tapped(e) {
+    const prev = lastTap;
+    lastTap = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+    if (prev && e.timeStamp - prev.t < 320 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 30) {
+      lastTap = null;
+      goFree();
+      zoomTo = { dist: clampDist(cam.dist / 2), x: e.clientX, y: e.clientY };
+    }
+  }
+
+  function release(e) {
+    if (!touches.delete(e.pointerId)) return;
+    const up = e.type === 'pointerup';
+    if (press && up) tapped(e);
+    press = null;
+    if (twoTap && !touches.size) {
+      if (up && !twoTap.moved && e.timeStamp - twoTap.t < 300) {
+        zoomTo = { dist: clampDist(cam.dist * 2), x: twoTap.x, y: twoTap.y };
+      }
+      twoTap = null;
+    }
+    if (touches.size) { regrab(); return; }
+    container.classList.remove('is-grabbing');
+    // A flick keeps going at the finger's speed and glides to a stop.
+    const last = trail[trail.length - 1];
+    if (up && grab && !grab.span && !reducedMotion && trail.length > 1 && e.timeStamp - last.t < 50) {
+      const first = trail[0];
+      const s = (last.t - first.t) / 1000;
+      if (s > 0) {
+        const vx = (last.x - first.x) / s, vz = (last.z - first.z) / s;
+        const cap = Math.min(1, (cam.dist * 6) / Math.max(1e-6, Math.hypot(vx, vz)));
+        fling = { vx: vx * cap, vz: vz * cap };
+      }
+    }
+    grab = null;
+    trail.length = 0;
+  }
+  container.addEventListener('pointerup', release);
+  container.addEventListener('pointercancel', release);
+  container.addEventListener('lostpointercapture', release);
+  window.addEventListener('blur', () => {
+    touches.clear();
+    grab = press = twoTap = pinchG = null;
+    container.classList.remove('is-grabbing');
+  });
+
+  // Mouse wheel and trackpad. A trackpad pinch arrives as ctrl+wheel (Chrome, Firefox, Edge).
+  container.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (!ready()) return;
+    goFree();
+    fling = null;
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1);
+    if (e.deltaMode !== 0 || (!e.ctrlKey && Math.abs(dy) >= 40)) {
+      // Wheel notch: ease toward the new zoom so it doesn't step.
+      const from = zoomTo ? zoomTo.dist : cam.dist;
+      zoomTo = { dist: clampDist(from * Math.exp(dy * 0.003)), x: e.clientX, y: e.clientY };
+    } else {
+      // Trackpad: follow it 1:1, no easing.
+      zoomTo = null;
+      zoomAround(e.clientX, e.clientY, cam.dist * Math.exp(dy * (e.ctrlKey ? 0.01 : 0.004)));
+    }
+  }, { passive: false });
+
+  // Safari sends trackpad pinches (and iPhone pinches) as gesture events. Always block the
+  // page zoom; on touch screens the pointer handlers above already do the pinch.
+  container.addEventListener('gesturestart', (e) => {
+    e.preventDefault();
+    if (touches.size || !ready()) return;
+    goFree();
+    stopMotion();
+    aim();
+    pinchG = groundAt(e.clientX, e.clientY, hit) ? { gx: hit.x, gz: hit.z, dist: cam.dist } : null;
+  });
+  container.addEventListener('gesturechange', (e) => {
+    e.preventDefault();
+    if (!pinchG || touches.size) return;
+    cam.dist = clampDist(pinchG.dist / e.scale);
+    holdAt(e.clientX, e.clientY, pinchG.gx, pinchG.gz);
+  });
+  container.addEventListener('gestureend', (e) => { e.preventDefault(); pinchG = null; });
+
+  // Per frame: the flick's glide and eased zooms.
+  function glide(dt) {
+    if (fling) {
+      cam.x = THREE.MathUtils.clamp(cam.x + fling.vx * dt, box.minX - margin, box.maxX + margin);
+      cam.z = THREE.MathUtils.clamp(cam.z + fling.vz * dt, box.minZ - margin, box.maxZ + margin);
+      const decay = Math.exp(-dt * 4);
+      fling.vx *= decay;
+      fling.vz *= decay;
+      if (Math.hypot(fling.vx, fling.vz) < cam.dist * 0.02) fling = null;
+    }
+    if (zoomTo) {
+      const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 14);
+      zoomAround(zoomTo.x, zoomTo.y, Math.exp(Math.log(cam.dist) + Math.log(zoomTo.dist / cam.dist) * k));
+      if (Math.abs(Math.log(cam.dist / zoomTo.dist)) < 0.002) zoomTo = null;
+    }
+  }
+
   frame();
 
-  return {
+  const api = {
     view,
+    onFree: null,  // called when the user takes the map out of the automatic views
+    onWake: null,  // called on a touch while gestures are off (during the intro)
     setShuttle(p) { progress = p; },
     setNextStop(i) { labelEls.forEach((el, k) => el.classList.toggle('is-next', k === i)); },
-    setMode(m) { mode = m; },
+    setMode(m) { mode = m; stopMotion(); },
+    setInteractive(on) { interactive = on; container.classList.toggle('is-interactive', on); },
     setInsets(top, bottom, left = 0) { Object.assign(insets, { top, bottom, left }); applyInsets(); },
     destroy() { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); renderer.dispose(); },
   };
+  return api;
 }
