@@ -20,7 +20,7 @@ A landing page for the Middlesex School town shuttle: a live 3D map of the shutt
 
 ## Status
 
-Work in progress for UX class. The shuttle's position is simulated from the clock (it leaves Curtis Center at :00, :20, and :40); service hours are placeholders.
+Work in progress for UX class. The shuttle's position is simulated from the clock (it leaves Curtis Center when service opens, then every 20 minutes).
 
 Preview options: add `?speed=20` to the URL to run the shuttle 20x faster, or `?offset=8` to jump 8 minutes into the loop.
 

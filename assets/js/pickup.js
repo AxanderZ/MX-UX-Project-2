@@ -1,5 +1,5 @@
 import { onUser, signIn, isDemo, watchPickups, addPickup, cancelPickup, currentUser } from './auth.js';
-import { pickupTimes, dateKey, formatClock } from './schedule.js';
+import { pickupTimes, dateKey, formatClock } from './schedule.js?v=2';
 import { showToast } from './account.js';
 
 const $ = (s, root = document) => root.querySelector(s);

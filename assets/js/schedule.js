@@ -1,6 +1,6 @@
 // Shuttle timing model.
 // Until real GPS is wired in, the shuttle's position is derived from the clock:
-// it leaves Curtis Center at :00, :20, and :40 and runs the loop below.
+// it leaves Curtis Center when service opens, then every 20 minutes, and runs the loop below.
 // Swap `getShuttleState` for a GPS feed later; the UI only reads its return value.
 
 export const STOPS = [
@@ -19,11 +19,11 @@ export const LEGS = [
 
 export const LOOP_MIN = LEGS.reduce((t, l) => t + l.drive + l.dwell, 0); // 20
 
-// Placeholder service hours, 24h clock. Keep in sync with the Hours section in index.html.
+// Service hours, 24h clock. Keep in sync with the Hours section in index.html.
 export const SCHEDULE = {
-  weekday: { open: [15, 30], close: [21, 30] },
-  sat: { open: [10, 0], close: [23, 0] },
-  sun: { open: [10, 0], close: [20, 0] },
+  weekday: { open: [15, 45], close: [19, 15] },
+  sat: { open: [12, 30], close: [19, 15] },
+  sun: { open: [12, 30], close: [19, 15] },
 };
 
 export function dayKey(date) {
@@ -48,8 +48,11 @@ const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
  * which the map maps onto the drawn route.
  */
 export function getShuttleState(now = simNow()) {
-  const secs = now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
-  let t = (secs / 60) % LOOP_MIN; // minutes into the current loop
+  // Loops start at the day's opening time (3:45 departs at 3:45, 4:05, 4:25, ...).
+  const { open } = SCHEDULE[dayKey(now)];
+  const mins = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60 + now.getMilliseconds() / 60000;
+  const sinceOpen = mins - (open[0] * 60 + open[1]);
+  let t = ((sinceOpen % LOOP_MIN) + LOOP_MIN) % LOOP_MIN; // minutes into the current loop
 
   for (let i = 0; i < LEGS.length; i++) {
     const leg = LEGS[i];
@@ -111,7 +114,7 @@ export function pickupTimes(stopIndex, day, now = new Date()) {
   const { open, close } = SCHEDULE[dayKey(day)];
   const first = open[0] * 60 + open[1];
   const last = close[0] * 60 + close[1];
-  const start = Math.ceil(first / LOOP_MIN) * LOOP_MIN;
+  const start = first; // the first run leaves at opening time
   const isToday = dateKey(day) === dateKey(now);
   const nowMin = now.getHours() * 60 + now.getMinutes() + 2;
   const out = [];
