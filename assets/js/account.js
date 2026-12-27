@@ -1,6 +1,6 @@
-// Header account control: "Sign in" when signed out, an avatar with a small menu when signed in.
+// Header account control: an avatar with a small menu. The login page (gate.js) handles signing in.
 
-import { onUser, signIn, signOut, isDemo } from './auth.js';
+import { onUser, signOut } from './auth.js?v=2';
 
 const slot = document.querySelector('[data-account]');
 
@@ -15,33 +15,27 @@ function closeMenu() {
   menu.hidden = true;
 }
 
-function render(user, error) {
-  if (!slot) return;
-  if (!user) {
-    slot.innerHTML = `<button class="account-signin" type="button" data-signin>Sign in</button>`;
-    slot.querySelector('[data-signin]').addEventListener('click', () => signIn());
-  } else {
-    const avatar = user.photo
-      ? `<img src="${esc(user.photo)}" alt="" referrerpolicy="no-referrer">`
-      : `<span>${esc(initials(user.name))}</span>`;
-    slot.innerHTML = `
-      <button class="account-avatar" type="button" aria-haspopup="true" aria-expanded="false" data-account-toggle aria-label="Account: ${esc(user.name)}">${avatar}</button>
-      <div class="account-menu" data-account-menu hidden>
-        <p class="account-name">${esc(user.name)}</p>
-        <p class="account-email">${esc(user.email)}${isDemo ? ' (demo)' : ''}</p>
-        <button class="account-link" type="button" data-signout>Sign out</button>
-      </div>`;
-    const btn = slot.querySelector('[data-account-toggle]');
-    const menu = slot.querySelector('[data-account-menu]');
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const open = btn.getAttribute('aria-expanded') !== 'true';
-      btn.setAttribute('aria-expanded', String(open));
-      menu.hidden = !open;
-    });
-    slot.querySelector('[data-signout]').addEventListener('click', () => { closeMenu(); signOut(); });
-  }
-  if (error) showToast(error);
+function render(user) {
+  if (!slot || !user) return;
+  const avatar = user.photo
+    ? `<img src="${esc(user.photo)}" alt="" referrerpolicy="no-referrer">`
+    : `<span>${esc(initials(user.name))}</span>`;
+  slot.innerHTML = `
+    <button class="account-avatar" type="button" aria-haspopup="true" aria-expanded="false" data-account-toggle aria-label="Account: ${esc(user.name)}">${avatar}</button>
+    <div class="account-menu" data-account-menu hidden>
+      <p class="account-name">${esc(user.name)}</p>
+      <p class="account-email">${esc(user.email)}</p>
+      <button class="account-link" type="button" data-signout>Sign out</button>
+    </div>`;
+  const btn = slot.querySelector('[data-account-toggle]');
+  const menu = slot.querySelector('[data-account-menu]');
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', String(open));
+    menu.hidden = !open;
+  });
+  slot.querySelector('[data-signout]').addEventListener('click', () => { closeMenu(); signOut(); });
 }
 
 let toastTimer;

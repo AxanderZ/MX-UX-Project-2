@@ -12,6 +12,7 @@ const listeners = new Set();
 let current = null;
 let known = false;
 let fb = null;
+let rejected = null; // why the last account was turned away
 
 function emit(user, error = null) {
   current = user;
@@ -26,6 +27,7 @@ export function onUser(fn) {
   return () => listeners.delete(fn);
 }
 export const currentUser = () => current;
+export const isLoaded = () => fb !== null;
 
 const read = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -42,15 +44,26 @@ const ready = (async () => {
   const instance = app.initializeApp(firebaseConfig);
   fb = { auth, fs, a: auth.getAuth(instance), db: fs.getFirestore(instance) };
   auth.onAuthStateChanged(fb.a, async (u) => {
-    if (u && ALLOWED_DOMAIN && !u.email?.toLowerCase().endsWith(`@${ALLOWED_DOMAIN}`)) {
+    if (u && !isAllowed(u)) {
+      // Signing out fires this again with no user, which reports the reason.
+      rejected = `That isn’t a Middlesex account. Use your @${ALLOWED_DOMAIN} email.`;
       await auth.signOut(fb.a);
-      emit(null, `Sign in with your @${ALLOWED_DOMAIN} account.`);
       return;
     }
-    emit(u ? { uid: u.uid, name: u.displayName || u.email, email: u.email, photo: u.photoURL } : null);
+    const why = rejected;
+    rejected = null;
+    emit(u ? { uid: u.uid, name: u.displayName || u.email, email: u.email, photo: u.photoURL } : null, u ? null : why);
   });
-  auth.getRedirectResult(fb.a).catch((e) => emit(null, friendlyError(e)));
-})();
+  auth.getRedirectResult(fb.a).catch((e) => { if (!fb.a.currentUser) emit(null, friendlyError(e)); });
+})().catch((e) => {
+  console.warn('Sign-in unavailable', e);
+  emit(null, 'Couldn’t reach Google. Check your connection and try again.');
+});
+
+// A verified Middlesex address. firestore.rules checks the same thing on Google's servers.
+function isAllowed(u) {
+  return u.emailVerified === true && !!ALLOWED_DOMAIN && !!u.email?.toLowerCase().endsWith(`@${ALLOWED_DOMAIN}`);
+}
 
 function friendlyError(e) {
   if (e?.code === 'auth/unauthorized-domain') return 'This web address isn’t allowed to sign in yet. Add it under Firebase → Authentication → Settings → Authorized domains.';

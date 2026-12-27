@@ -288,5 +288,5 @@ mapReady.then((res) => {
   map.onWake = () => intro.progress(1);
 });
 
-window.addEventListener('load', () => syncInsets(false));
+syncInsets(false);
 document.fonts?.ready.then(() => { placeThumb(); syncInsets(false); });
