@@ -15,7 +15,9 @@ A landing page for the Middlesex School town shuttle: a live 3D map of the shutt
 - `assets/js/schedule.js`: the shuttle timing model (simulated until real GPS is connected)
 - `assets/js/pickup.js`, `assets/css/pickup.css`: pickup sign-up, paused and not loaded (its page markup is in commit 5406a1c)
 - `assets/js/auth.js`, `assets/js/firebase-config.js`: Google sign-in (@mxschool.edu only) and pickup storage in Firestore
-- `firestore.rules`: who can read and write pickups
+- `firestore.rules`: who can read and write pickups and the van's position
+- `driver-app/`: the iPhone app for the shuttle phone, which shares the van's position (in progress, see its README)
+- `tests/`, `.github/workflows/`: GitHub test-builds the driver app and tries to break the Firestore rules on every push to the `driver-app` branch
 - `assets/data/concord.json`: streets, buildings, water, and the route, from OpenStreetMap
 - `manifest.webmanifest`, `sw.js`, `assets/img/icons/`: make it installable as an app (Add to Home Screen on iPhone, Install on Android and desktop Chrome). The service worker is network-first, so it never serves stale files while online; it only falls back to the cache offline.
 

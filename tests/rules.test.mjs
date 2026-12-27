@@ -1,0 +1,63 @@
+// Tries to read and fake the van's position against a local copy of Firestore.
+import { test, before, beforeEach, after } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import { doc, getDoc, setDoc, deleteDoc, getDocs, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
+
+let env;
+const van = (o = {}) => ({ active: true, lat: 42.4585, lng: -71.354, accuracy: 8, recordedAt: Timestamp.now(), updatedAt: serverTimestamp(), ...o });
+const without = (o, k) => { const c = { ...o }; delete c[k]; return c; };
+const as = (uid, email, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore();
+const at = (db) => doc(db, 'shuttle/current');
+const student = () => as('s1', 'student@mxschool.edu');
+const phone = () => as('van', 'shuttle@example.com', false);
+
+before(async () => { env = await initializeTestEnvironment({ projectId: 'demo-striperide', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8089 } }); });
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'drivers/van'), { name: 'phone' }); await setDoc(at(c.firestore()), van()); });
+});
+after(() => env.cleanup());
+
+test('Middlesex students can read the position', () => assertSucceeds(getDoc(at(student()))));
+test('nobody else can', async () => {
+  await assertFails(getDoc(at(env.unauthenticatedContext().firestore())));
+  await assertFails(getDoc(at(as('x', 'a@gmail.com'))));
+  await assertFails(getDoc(at(as('x', 'fake@mxschool.edu', false))));
+  await assertFails(getDoc(at(as('x', 'a@mxschool.edu.evil.com'))));
+  await assertFails(getDoc(at(as('x', 'a@notmxschool.edu'))));
+});
+test('the approved phone can share, and stop sharing', async () => {
+  await assertSucceeds(setDoc(at(phone()), van()));
+  await assertSucceeds(setDoc(at(phone()), van({ speed: 9.5, heading: 180 })));
+  await assertSucceeds(setDoc(at(phone()), { active: false, updatedAt: serverTimestamp() }));
+});
+test('nobody else can fake the position', async () => {
+  for (const db of [student(), as('x', 'shuttle@example.com', false), env.unauthenticatedContext().firestore()]) {
+    await assertFails(setDoc(at(db), van()));
+    await assertFails(setDoc(at(db), { active: false, updatedAt: serverTimestamp() }));
+    await assertFails(deleteDoc(at(db)));
+  }
+});
+test('nobody can approve themselves or see the approved list', async () => {
+  for (const db of [student(), phone()]) {
+    await assertFails(setDoc(doc(db, 'drivers/s1'), { name: 'me' }));
+    await assertFails(getDoc(doc(db, 'drivers/van')));
+    await assertFails(getDocs(collection(db, 'drivers')));
+  }
+});
+test('the phone can only store one valid position near the route', async () => {
+  const bad = [van({ lat: 42.36 }), van({ lng: -71.06 }), van({ lat: '42.4585' }), van({ accuracy: 500 }), van({ accuracy: -1 }), van({ note: 'x' }),
+    van({ speed: 'fast' }), van({ updatedAt: Timestamp.fromMillis(0) }), van({ recordedAt: 'now' }), without(van(), 'lat'), without(van(), 'updatedAt'),
+    without(van(), 'active'), van({ active: false })];
+  for (const b of bad) await assertFails(setDoc(at(phone()), b));
+  await assertFails(setDoc(doc(phone(), 'shuttle/history1'), van()));
+  await assertFails(getDocs(collection(student(), 'shuttle')));
+});
+test('pickup rules still work', async () => {
+  const p = { uid: 's1', name: 'Sam', email: 'student@mxschool.edu', stop: 'stop1', date: '2027-01-04', time: '15:52', createdAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(student(), 'pickups/a'), p));
+  await assertFails(setDoc(doc(student(), 'pickups/b'), { ...p, uid: 'other' }));
+  await assertFails(deleteDoc(doc(as('s2', 'other@mxschool.edu'), 'pickups/a')));
+  await assertFails(getDocs(collection(phone(), 'pickups')));
+});

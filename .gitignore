@@ -5,3 +5,11 @@ __pycache__/
 # Local tooling (Claude Code skills, settings, MCP config)
 .claude/
 .mcp.json
+
+# Driver app build output
+.build/
+DerivedData/
+build/
+xcuserdata/
+*.ipa
+*.mobileprovision

@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// StripeRide pickups. Paste into Firebase console → Firestore Database → Rules, then Publish.
+// StripeRide. Paste into Firebase console → Firestore Database → Rules, then Publish.
 service cloud.firestore {
   match /databases/{database}/documents {
     // Signed in with a verified Middlesex (@mxschool.edu) Google account.
@@ -8,6 +8,34 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.token.email_verified == true
         && request.auth.token.email.matches('.*@mxschool[.]edu$');
+    }
+
+    // The van's phone. Approve it by adding a document in the Firebase console: collection
+    // `drivers`, document ID = the phone account's User UID. Apps can't read or change that list.
+    function isDriver() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/drivers/$(request.auth.uid));
+    }
+
+    // Either "not sharing" with no position at all, or one complete position near the route.
+    function validPosition(d) {
+      return d.updatedAt == request.time && (
+        (d.active == false && d.keys().hasOnly(['active', 'updatedAt']))
+        || (d.active == true
+          && d.keys().hasAll(['active', 'lat', 'lng', 'accuracy', 'recordedAt', 'updatedAt'])
+          && d.keys().hasOnly(['active', 'lat', 'lng', 'accuracy', 'recordedAt', 'updatedAt', 'speed', 'heading'])
+          && d.lat is number && d.lat >= 42.442 && d.lat <= 42.514
+          && d.lng is number && d.lng >= -71.390 && d.lng <= -71.333
+          && d.accuracy is number && d.accuracy >= 0 && d.accuracy <= 100
+          && d.recordedAt is timestamp
+          && (!('speed' in d) || d.speed is number)
+          && (!('heading' in d) || d.heading is number)));
+    }
+
+    // Where the van is now. One document that is overwritten, so no history is kept.
+    match /shuttle/current {
+      allow get: if signedIn();
+      allow create, update: if isDriver() && validPosition(request.resource.data);
     }
 
     match /pickups/{id} {
