@@ -2,7 +2,7 @@
   "id": "./",
   "name": "StripeRide",
   "short_name": "StripeRide",
-  "description": "Track the Middlesex School town shuttle live, check its stops and times, and save a pickup.",
+  "description": "Track the Middlesex School town shuttle live, and check its stops and times.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

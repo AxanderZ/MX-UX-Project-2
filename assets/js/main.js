@@ -28,7 +28,7 @@ const mapReady = import('./map.js?v=4')
 
 /* ---------- Tabs ----------
    Each tab is a panel over the map: a bottom sheet on phones, a left column on wider screens.
-   The hash (#live, #stops, #times, #pickups) is the source of truth, so links and Back work. */
+   The hash (#live, #stops, #times) is the source of truth, so links and Back work. */
 const header = $('[data-header]');
 const tabbar = $('[data-tabbar]');
 const tabs = $$('[data-tab]');

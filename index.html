@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>StripeRide | Middlesex town shuttle</title>
-  <meta name="description" content="Track the Middlesex School town shuttle live, check its stops and times, and save a pickup at Stop 1 or Stop 2.">
+  <meta name="description" content="Track the Middlesex School town shuttle live, and check its stops and times.">
   <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,8 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/styles.css?v=5">
-  <link rel="stylesheet" href="assets/css/pickup.css?v=3">
+  <link rel="stylesheet" href="assets/css/styles.css?v=6">
 
   <!-- If scripts fail or stall, never leave the app hidden behind a black screen. -->
   <script>setTimeout(function () { document.documentElement.classList.add('is-ready'); }, 2500);</script>
@@ -44,9 +43,8 @@
     })();
   </script>
   <script src="assets/vendor/gsap.min.js" defer></script>
-  <script type="module" src="assets/js/main.js?v=6"></script>
-  <script type="module" src="assets/js/account.js"></script>
-  <script type="module" src="assets/js/pickup.js?v=5"></script>
+  <script type="module" src="assets/js/main.js?v=7"></script>
+  <script type="module" src="assets/js/account.js?v=2"></script>
   <!-- Installable app: the service worker only adds an offline fallback. -->
   <script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js'); });</script>
 </head>
@@ -76,10 +74,6 @@
         <a href="#times" data-tab="times">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           <span>Times</span>
-        </a>
-        <a href="#pickups" data-tab="pickups">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M9 15.5l2 2 4-4"/></svg>
-          <span>Pickups</span>
         </a>
       </nav>
 
@@ -127,10 +121,6 @@
           <li class="trip-stop trip-return" data-trip-stop="3"><span class="trip-node"></span><span class="trip-name">Curtis Center</span></li>
           <li class="trip-track" aria-hidden="true"><span class="trip-fill" data-trip-fill></span><span class="trip-bus" data-trip-bus></span></li>
         </ol>
-        <a class="live-cta" href="#pickups">
-          <span>Riding back from town?</span>
-          <strong>Save a pickup</strong>
-        </a>
       </section>
 
       <!-- Stops -->
@@ -189,77 +179,6 @@
           <div class="hours-row" data-day="sun"><dt>Sunday</dt><dd>12:30 – 7:15 pm</dd></div>
         </dl>
         <p class="panel-note">A shuttle leaves Curtis Center every 20 minutes, starting when service opens.</p>
-      </section>
-
-      <!-- Pickups -->
-      <section class="panel panel-tall" data-panel="pickups" aria-labelledby="pickups-title">
-        <span class="sheet-grabber" aria-hidden="true"></span>
-        <h2 class="panel-title" id="pickups-title">Pickups</h2>
-        <p class="panel-sub">Save your ride back from town. Your name goes on the driver’s list, like the pad on the shuttle.</p>
-        <p class="pk-demo" data-demo hidden>Demo mode: Firebase isn’t connected, so pickups stay in this browser.</p>
-
-        <form class="pk-form" data-form novalidate>
-          <div class="pk-gate" data-gate hidden>
-            <h3 class="pk-gate-title">Sign in to save a pickup</h3>
-            <p class="pk-gate-text">Use your Middlesex Google account so the driver knows who to wait for.</p>
-            <button class="btn btn-dark" type="button" data-gate-signin>
-              <svg class="g-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8Z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1Z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9Z"/></svg>
-              Sign in with Google
-            </button>
-          </div>
-
-          <fieldset class="pk-field">
-            <legend class="pk-label">Day</legend>
-            <div class="pk-pills">
-              <label class="pk-pill"><input type="radio" name="day" value="0" checked><span data-day-label="0">Today</span></label>
-              <label class="pk-pill"><input type="radio" name="day" value="1"><span data-day-label="1">Tomorrow</span></label>
-            </div>
-          </fieldset>
-
-          <fieldset class="pk-field">
-            <legend class="pk-label">Pickup stop</legend>
-            <div class="pk-stops">
-              <label class="pk-stop">
-                <input type="radio" name="stop" value="stop1" checked>
-                <span class="pk-stop-name">Stop 1</span>
-                <span class="pk-stop-where">Keyes Road lot, off Main Street</span>
-              </label>
-              <label class="pk-stop">
-                <input type="radio" name="stop" value="stop2">
-                <span class="pk-stop-name">Stop 2</span>
-                <span class="pk-stop-where">117 Thoreau Street, by the depot</span>
-              </label>
-            </div>
-          </fieldset>
-
-          <fieldset class="pk-field">
-            <legend class="pk-label">Pickup time</legend>
-            <div class="pk-times" data-times></div>
-            <p class="pk-empty" data-times-empty hidden></p>
-          </fieldset>
-
-          <div class="pk-field">
-            <label class="pk-label" for="pk-name">Name for the driver’s list</label>
-            <input class="pk-input" id="pk-name" name="name" autocomplete="name" maxlength="60" required>
-          </div>
-
-          <div class="pk-submit">
-            <button class="btn btn-red" type="submit" data-submit>Save pickup</button>
-            <p class="pk-status" data-status role="status" aria-live="polite"></p>
-          </div>
-        </form>
-
-        <section class="pk-section" aria-labelledby="pk-mine-title">
-          <h3 class="panel-h3" id="pk-mine-title">Your pickups</h3>
-          <ol class="pk-mine" data-mine></ol>
-          <p class="pk-muted" data-mine-empty>Nothing saved yet. Your pickups for today and tomorrow show up here.</p>
-        </section>
-
-        <section class="pk-section" aria-labelledby="pk-list-title">
-          <h3 class="panel-h3" id="pk-list-title" data-list-title>Today’s list</h3>
-          <p class="pk-muted">Everyone the driver will look for, by run.</p>
-          <div class="pk-list" data-list></div>
-        </section>
       </section>
     </div>
   </main>
