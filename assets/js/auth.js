@@ -8,6 +8,7 @@ export const isDemo = !firebaseConfig.apiKey;
 export const allowedDomain = ALLOWED_DOMAIN;
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
+const SESSION_DAYS = 30; // how long a sign-in lasts; keep the same as firestore.rules
 const listeners = new Set();
 let current = null;
 let known = false;
@@ -43,13 +44,19 @@ const ready = (async () => {
   ]);
   const instance = app.initializeApp(firebaseConfig);
   fb = { auth, fs, a: auth.getAuth(instance), db: fs.getFirestore(instance) };
-  auth.onAuthStateChanged(fb.a, async (u) => {
-    if (u && !isAllowed(u)) {
+  // Runs on sign-in, sign-out, and about once an hour while the app is open.
+  auth.onIdTokenChanged(fb.a, async (u) => {
+    const no = u && (isAllowed(u)
+      ? await isExpired(u) && `It’s been ${SESSION_DAYS} days, so please sign in again.`
+      : `That isn’t a Middlesex account. Use your @${ALLOWED_DOMAIN} email.`);
+    if (u && fb.a.currentUser !== u) return; // signed out or switched while checking
+    if (no) {
       // Signing out fires this again with no user, which reports the reason.
-      rejected = `That isn’t a Middlesex account. Use your @${ALLOWED_DOMAIN} email.`;
+      rejected = no;
       await auth.signOut(fb.a);
       return;
     }
+    if (u && current?.uid === u.uid) return; // the hourly check, nothing new to say
     const why = rejected;
     rejected = null;
     emit(u ? { uid: u.uid, name: u.displayName || u.email, email: u.email, photo: u.photoURL } : null, u ? null : why);
@@ -59,6 +66,21 @@ const ready = (async () => {
   console.warn('Sign-in unavailable', e);
   emit(null, 'Couldn’t reach Google. Check your connection and try again.');
 });
+
+/**
+ * Whether the last Google sign-in is too long ago. Both times come from Google, so a wrong
+ * clock on the phone doesn't matter. firestore.rules enforces the same limit; this one ends
+ * two hours early so people are asked to sign in rather than seeing the map stop.
+ */
+async function isExpired(u) {
+  try {
+    const { claims } = await fb.auth.getIdTokenResult(u);
+    return !(Number(claims.iat) - Number(claims.auth_time) < SESSION_DAYS * 86400 - 7200);
+  } catch (e) {
+    // Offline: the timetable can still open, and the van's position can't be reached anyway.
+    return e?.code !== 'auth/network-request-failed';
+  }
+}
 
 // A verified Middlesex address. firestore.rules checks the same thing on Google's servers.
 function isAllowed(u) {

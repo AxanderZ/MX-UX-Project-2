@@ -1,5 +1,5 @@
 import { STOPS, SCHEDULE, dayKey, formatClock, pickupTimes, STOP_OFFSETS } from './schedule.js?v=3';
-import { getVan, trackerReady } from './tracker.js?v=1';
+import { getVan, trackerReady } from './tracker.js?v=2';
 
 const { gsap } = window;
 const $ = (s, root = document) => root.querySelector(s);

@@ -3,14 +3,17 @@ rules_version = '2';
 // StripeRide. Paste into Firebase console → Firestore Database → Rules, then Publish.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Signed in with a verified Middlesex (@mxschool.edu) Google account.
+    // Signed in with a verified Middlesex (@mxschool.edu) Google account in the last 30 days.
+    // The limit makes people prove they still have that account, so someone who has left can't
+    // keep watching the van. Keep it the same as SESSION_DAYS in assets/js/auth.js.
     function signedIn() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email.matches('.*@mxschool[.]edu$');
+        && request.auth.token.email.matches('.*@mxschool[.]edu$')
+        && request.auth.token.auth_time > request.time.toMillis() / 1000 - 30 * 24 * 60 * 60;
     }
 
-    // The van's phone. Approve it by adding a document in the Firebase console: collection
+    // The van's phone. Its sign-in has no time limit, so sharing never stops by itself. Approve it by adding a document in the Firebase console: collection
     // `drivers`, document ID = the phone account's User UID. Apps can't read or change that list.
     function isDriver() {
       return request.auth != null

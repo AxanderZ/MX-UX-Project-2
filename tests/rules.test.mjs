@@ -7,7 +7,8 @@ import { doc, getDoc, setDoc, deleteDoc, getDocs, collection, serverTimestamp, T
 let env;
 const van = (o = {}) => ({ active: true, lat: 42.4585, lng: -71.354, accuracy: 8, recordedAt: Timestamp.now(), updatedAt: serverTimestamp(), ...o });
 const without = (o, k) => { const c = { ...o }; delete c[k]; return c; };
-const as = (uid, email, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore();
+const DAY = 86400, ago = (days) => Math.floor(Date.now() / 1000 - days * DAY);
+const as = (uid, email, verified = true, signedIn = ago(0)) => env.authenticatedContext(uid, { email, email_verified: verified, auth_time: signedIn }).firestore();
 const at = (db) => doc(db, 'shuttle/current');
 const student = () => as('s1', 'student@mxschool.edu');
 const phone = () => as('van', 'shuttle@example.com', false);
@@ -27,6 +28,16 @@ test('nobody else can', async () => {
   await assertFails(getDoc(at(as('x', 'a@mxschool.edu.evil.com'))));
   await assertFails(getDoc(at(as('x', 'a@notmxschool.edu'))));
 });
+test('a sign-in stops working after 30 days', async () => {
+  const mx = (days) => as('s1', 'student@mxschool.edu', true, ago(days));
+  await assertSucceeds(getDoc(at(mx(29.9))));
+  await assertFails(getDoc(at(mx(30.1))));
+  await assertFails(getDoc(at(mx(400))));
+  await assertFails(getDoc(at(as('s1', 'student@mxschool.edu', true, 'never'))));
+  await assertFails(getDocs(collection(mx(31), 'pickups')));
+});
+test('the phone keeps sharing long after it signed in', () =>
+  assertSucceeds(setDoc(at(as('van', 'shuttle@example.com', false, ago(400))), van())));
 test('the approved phone can share, and stop sharing', async () => {
   await assertSucceeds(setDoc(at(phone()), van()));
   await assertSucceeds(setDoc(at(phone()), van({ speed: 9.5, heading: 180 })));

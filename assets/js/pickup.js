@@ -1,6 +1,6 @@
-import { onUser, signIn, isDemo, watchPickups, addPickup, cancelPickup, currentUser } from './auth.js?v=3';
+import { onUser, signIn, isDemo, watchPickups, addPickup, cancelPickup, currentUser } from './auth.js?v=4';
 import { pickupTimes, dateKey, formatClock } from './schedule.js?v=3';
-import { showToast } from './account.js?v=4';
+import { showToast } from './account.js?v=5';
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];

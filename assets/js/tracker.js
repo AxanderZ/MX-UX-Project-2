@@ -6,7 +6,7 @@
 //   lost        it was sharing, but nothing has arrived for half a minute
 //   off         not sharing: paused, outside service hours, or silent for two minutes
 //   demo        made-up movement, see demo.js
-import { watchShuttle } from './auth.js?v=3';
+import { watchShuttle } from './auth.js?v=4';
 import { loadData, createRoute } from './route.js?v=1';
 import { createVan } from './van.js?v=1';
 import { createFreshness } from './freshness.js?v=1';

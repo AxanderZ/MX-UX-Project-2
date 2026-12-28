@@ -5,12 +5,21 @@
 // private (the van's real location) must live in Firestore behind firestore.rules, never
 // in this repo or in an API the page can call without a signed-in user.
 
-import { onUser, signIn, isDemo, isLoaded } from './auth.js?v=3';
+import { onUser, signIn, isDemo, isLoaded } from './auth.js?v=4';
 
 const gate = document.querySelector('[data-gate]');
 const button = gate.querySelector('[data-gate-signin]');
 const note = gate.querySelector('[data-gate-error]');
 let opened = false;
+
+const NOTICE = 'striperide.notice';
+function takeNotice() {
+  try {
+    const text = sessionStorage.getItem(NOTICE) || '';
+    sessionStorage.removeItem(NOTICE);
+    return text;
+  } catch { return ''; }
+}
 
 function ask(message = '') {
   gate.dataset.state = 'ask';
@@ -22,7 +31,7 @@ async function open() {
   opened = true;
   document.body.append(document.querySelector('[data-app]').content.cloneNode(true));
   try {
-    await Promise.all([import('./main.js?v=9'), import('./account.js?v=4')]);
+    await Promise.all([import('./main.js?v=10'), import('./account.js?v=5')]);
   } catch (err) {
     console.warn('App unavailable', err);
     ask('StripeRide didn’t finish loading. Reload the page to try again.');
@@ -54,8 +63,11 @@ if (isDemo) {
 } else {
   onUser((user, error) => {
     if (user) open();
-    else if (opened) location.reload();
-    else ask(error || '');
+    else if (opened) {
+      // Reloading clears the app from the page. Carry the reason across, if there is one.
+      try { if (error) sessionStorage.setItem(NOTICE, error); } catch { /* storage unavailable */ }
+      location.reload();
+    } else ask(error || takeNotice());
   });
   setTimeout(() => {
     if (gate.dataset.state === 'checking') ask('This is taking a while. Check your connection and try again.');

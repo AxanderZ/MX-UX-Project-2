@@ -28,6 +28,8 @@ A landing page for the Middlesex School town shuttle: a live 3D map of the shutt
 
 The login keeps people out of the app, but this repo and the files on a static site are public. Never put the van's real location in either. It belongs in Firestore, where `firestore.rules` lets only signed-in Middlesex accounts read it.
 
+A sign-in lasts 30 days, then people sign in with Google again. Someone whose school account has been closed can't, so they lose access. This only works if the school closes accounts when people leave. The limit is in `firestore.rules` and `assets/js/auth.js`. The shuttle's phone has no limit.
+
 ## Status
 
 Work in progress for UX class. The map is ready for the real van, but the driver app isn't on the shuttle's phone yet, so it shows a demo.
