@@ -137,7 +137,7 @@ export function watchShuttle(cb) {
       // Offline, Firestore answers "nothing here" from an empty cache. That isn't an answer.
       if (!snap.exists()) { if (!snap.metadata.fromCache) cb({ exists: false }); return; }
       const d = snap.data();
-      cb({ exists: true, data: { ...d, updatedAt: d.updatedAt?.toMillis() ?? Date.now() } });
+      cb({ exists: true, data: { ...d, updatedAt: d.updatedAt?.toMillis() ?? Date.now(), recordedAt: d.recordedAt?.toMillis() } });
     }, (err) => {
       // Until the new rules are published, the database refuses this.
       console.info('No shuttle position available:', err.code);

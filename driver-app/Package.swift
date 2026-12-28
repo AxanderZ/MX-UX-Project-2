@@ -7,7 +7,7 @@ let package = Package(
     name: "DriverCore",
     platforms: [.macOS(.v13), .iOS(.v16)],
     targets: [
-        .target(name: "DriverCore", path: "Core"),
-        .testTarget(name: "DriverCoreTests", dependencies: ["DriverCore"], path: "Tests/DriverCoreTests"),
+        .target(name: "DriverCore", path: "Core", resources: [.copy("Shared")]),
+        .testTarget(name: "DriverCoreTests", dependencies: ["DriverCore"], path: "Tests/DriverCoreTests", exclude: ["trips.json"]),
     ]
 )

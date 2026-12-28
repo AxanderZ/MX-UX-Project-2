@@ -11,7 +11,7 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
-import { loadData } from './route.js?v=1';
+import { loadData } from './route.js?v=2';
 
 const RED = 0xd31245;
 // Resting camera angle; main.js tweens to these after the intro.
@@ -206,11 +206,7 @@ export async function createMap({ container, canvas, labels }) {
   // Route. The shuttle's path covers the whole trip; the drawn line is only the runs of
   // road not already drawn, so streets driven in both directions show once.
   const pathPts = toPts(data.route.p);
-  const pathLen = [0];
-  for (let i = 1; i < pathPts.length; i++) pathLen.push(pathLen[i - 1] + pathPts[i].distanceTo(pathPts[i - 1]));
-  const total = pathLen[pathLen.length - 1];
   const stopIdx = data.route.stops;
-  const stopU = stopIdx.map((i) => pathLen[i] / total);
   const stopVecs = stopIdx.map((i) => new THREE.Vector3(pathPts[i].x, 0, pathPts[i].y));
   const drawn = data.route.runs.map(([from, to]) => pathPts.slice(from, to + 1));
   const routeGlowGeo = lineGeometry(drawn, 0.06);
@@ -218,6 +214,37 @@ export async function createMap({ container, canvas, labels }) {
   addLine(routeGlowGeo, lineMaterial({ color: RED, real: 0.8, minPx: 14, opacity: 0.14, additive: true, overlay: true, fog: false }), 10);
   addLine(routeGeo, lineMaterial({ color: RED, real: 0.32, minPx: 4.5, overlay: true, fog: false }), 11);
   const routeIndexCount = routeGeo.index.count;
+
+  // The road ahead, where the van leaves the usual route: same red, drawn as it's found out.
+  const wayMats = [
+    [lineMaterial({ color: RED, real: 0.8, minPx: 14, opacity: 0.14, additive: true, overlay: true, fog: false }), 0.06, 10],
+    [lineMaterial({ color: RED, real: 0.32, minPx: 4.5, overlay: true, fog: false }), 0.07, 11],
+  ];
+  let drawnWay = null, wayMeshes = [];
+  const nearRoute = (p) => {
+    for (let i = 1; i < pathPts.length; i++) {
+      const a = pathPts[i - 1], b = pathPts[i], dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1;
+      const f = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L));
+      if (Math.hypot(p.x - a.x - dx * f, p.y - a.y - dy * f) < 2.5) return true;
+    }
+    return false;
+  };
+  function drawWay(way) {
+    drawnWay = way;
+    for (const m of wayMeshes) { scene.remove(m); m.geometry.dispose(); }
+    wayMeshes = [];
+    if (!way || way.length < 2) return;
+    const runs = [];
+    let run = null, last = null;
+    for (const q of way) {
+      const p = new THREE.Vector2(q.x / 10, q.z / 10);
+      if (nearRoute(p)) { if (run) run.push(p); run = null; }
+      else { if (!run) runs.push((run = last ? [last] : [])); run.push(p); }
+      last = p;
+    }
+    const lines = runs.filter((r) => r.length > 1);
+    if (lines.length) wayMeshes = wayMats.map(([mat, y, order]) => addLine(lineGeometry(lines, y), mat, order));
+  }
 
   // Stops
   const overlay = { fog: false, depthTest: false, depthWrite: false, side: THREE.DoubleSide };
@@ -238,7 +265,7 @@ export async function createMap({ container, canvas, labels }) {
 
   // Shuttle: unlit and fog-free so it reads as the brightest thing on the map.
   const shuttle = new THREE.Group();
-  const solid = { fog: false, depthTest: false };
+  const solid = { fog: false, depthTest: false, transparent: true };
   const body = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.5, 1.3, 4, 0.16), new THREE.MeshBasicMaterial({ color: 0xffffff, ...solid }));
   body.position.y = 0.32;
   const roof = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.06, 1.08, 2, 0.03), new THREE.MeshBasicMaterial({ color: 0xeaeaea, ...solid }));
@@ -249,6 +276,8 @@ export async function createMap({ container, canvas, labels }) {
   windshield.position.set(0, 0.45, 0.645);
   [body, band, windshield, roof].forEach((m, i) => { m.renderOrder = 30 + i; });
   shuttle.add(body, band, windshield, roof);
+  const shuttleMats = [body, band, windshield, roof].map((m) => m.material);
+  let fade = 0;
   const pulseMat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.5, ...overlay });
   const pulse = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.7, 64), pulseMat);
   pulse.rotation.x = -Math.PI / 2;
@@ -316,9 +345,7 @@ export async function createMap({ container, canvas, labels }) {
   const insets = { top: 0, bottom: 0, left: 0 };
   let width = 1, height = 1, left = 0, top = 0;
   let driftT = 0; // clock for the idle drift; paused while the map is moved by hand
-  let progress = 0;
-  let hidden = true;   // no van to show
-  let detour = null;   // { x, z, heading } when the van is off its route
+  let van = null;      // { x, z, heading, way, gone, faded } in meters, or null for no van
   let mode = 'route';
   let visible = true;
   let raf = 0;
@@ -327,7 +354,6 @@ export async function createMap({ container, canvas, labels }) {
   const target = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   const tmp2 = new THREE.Vector3();
-  const tangent = new THREE.Vector2();
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('still');
   const routeSample = pathPts.filter((_, i) => i % 3 === 0);
   let routeFrame = null;
@@ -389,38 +415,15 @@ export async function createMap({ container, canvas, labels }) {
     return { x: tmp2.x, z: tmp2.z, dist: Math.max(hi, minDist) };
   }
 
-  function distanceAt(p) {
-    // Back at Curtis Center the next trip has begun: frame the run to Stop 1.
-    if (p >= 1) return { d: 0, nextD: stopU[1] * total };
-    const segF = Math.min(2.99999, Math.max(0, p * 3));
-    const seg = Math.floor(segF);
-    const f = segF - seg;
-    const a = stopU[seg], b = seg === 2 ? 1 : stopU[seg + 1];
-    return { d: (a + (b - a) * f) * total, nextD: b * total };
-  }
-
-  function pointAt(d, out) {
-    let lo = 0, hi = pathLen.length - 1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pathLen[m] <= d) lo = m; else hi = m; }
-    const k = (d - pathLen[lo]) / Math.max(1e-6, pathLen[hi] - pathLen[lo]);
-    out.set(pathPts[lo].x + (pathPts[hi].x - pathPts[lo].x) * k, 0, pathPts[lo].y + (pathPts[hi].y - pathPts[lo].y) * k);
-    tangent.subVectors(pathPts[hi], pathPts[lo]).normalize();
-    return out;
-  }
-
-  const tripPts = Array.from({ length: 37 }, () => new THREE.Vector2());
-  function desiredFrame(d, nextD) {
+  function desiredFrame() {
     if (mode === 'free') return cam; // moved by hand: hold where the user put it
-    if (mode === 'route' || hidden) return routeFrame;
-    if (detour) return { x: detour.x / 10, z: detour.z / 10, dist: mode === 'shuttle' ? 30 : 320 };
+    if (mode === 'route' || !van) return routeFrame;
     if (mode === 'shuttle') return { x: shuttlePos.x, z: shuttlePos.z, dist: 30 };
     // Trip: the shuttle plus the road ahead to its next stop.
-    tripPts.forEach((v, i) => {
-      pointAt(d + ((nextD - d) * i) / (tripPts.length - 1), tmp);
-      v.set(tmp.x, tmp.z);
-    });
-    pointAt(d, shuttlePos);
-    return frame2D(tripPts, 42);
+    const pts = [new THREE.Vector2(van.x / 10, van.z / 10)], left = van.way.filter((q) => q.m > van.gone);
+    const every = Math.max(1, Math.floor(left.length / 36));
+    left.forEach((q, i) => { if (i % every === 0 || i === left.length - 1) pts.push(new THREE.Vector2(q.x / 10, q.z / 10)); });
+    return frame2D(pts, 42);
   }
 
   function project(vec, el, rotate) {
@@ -464,8 +467,12 @@ export async function createMap({ container, canvas, labels }) {
     glide(dt);
 
     // Ease the camera toward the framing for the current mode.
-    const { d, nextD } = distanceAt(progress);
-    const want = desiredFrame(d, nextD);
+    if (van) {
+      const h = THREE.MathUtils.degToRad(van.heading);
+      shuttlePos.set(van.x / 10, 0, van.z / 10);
+      shuttle.rotation.y = Math.atan2(Math.sin(h), -Math.cos(h));
+    }
+    const want = desiredFrame();
     if (!cam.ready) Object.assign(cam, want, { ready: true });
     const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 2.4);
     // Following the shuttle needs a tighter hold on position than the framed views.
@@ -474,16 +481,11 @@ export async function createMap({ container, canvas, labels }) {
     cam.z += (want.z - cam.z) * kp;
     cam.dist = Math.exp(Math.log(cam.dist) + (Math.log(want.dist) - Math.log(cam.dist)) * k);
 
-    // Shuttle position along the real path
-    pointAt(d, shuttlePos);
-    shuttle.rotation.y = Math.atan2(tangent.x, tangent.y);
-    if (detour) {
-      const h = THREE.MathUtils.degToRad(detour.heading);
-      shuttlePos.set(detour.x / 10, 0, detour.z / 10);
-      shuttle.rotation.y = Math.atan2(Math.sin(h), -Math.cos(h));
-    }
     shuttleRoot.position.copy(shuttlePos);
-    shuttleRoot.visible = !hidden;
+    shuttleRoot.visible = !!van;
+    // An estimated position is drawn paler, and without the pulse that means "right now".
+    fade += ((van?.faded ? 1 : 0) - fade) * k;
+    shuttleMats.forEach((m) => { m.opacity = 1 - 0.5 * fade; });
 
     const dist = aim();
 
@@ -499,7 +501,7 @@ export async function createMap({ container, canvas, labels }) {
     if (!reducedMotion) {
       const p = (t % 2.2) / 2.2;
       pulse.scale.setScalar(1 + p * 2.4);
-      pulseMat.opacity = 0.55 * (1 - p);
+      pulseMat.opacity = 0.55 * (1 - p) * (1 - fade);
     } else {
       pulse.visible = false;
     }
@@ -777,11 +779,10 @@ export async function createMap({ container, canvas, labels }) {
     view,
     onFree: null,  // called when the user takes the map out of the automatic views
     onWake: null,  // called on a touch while gestures are off (during the intro)
-    /** Progress 0..1 around the loop, or { x, z, heading } in meters when off it, or null for no van. */
-    setShuttle(p) {
-      hidden = p === null;
-      detour = p !== null && typeof p === 'object' ? p : null;
-      if (typeof p === 'number') progress = p;
+    /** { x, z, heading, way, gone, faded } in meters, or null for no van. */
+    setShuttle(v) {
+      van = v;
+      if ((v?.way ?? null) !== drawnWay) drawWay(v?.way ?? null);
     },
     setNextStop(i) { labelEls.forEach((el, k) => el.classList.toggle('is-next', k === i)); },
     setMode(m) { mode = m; stopMotion(); },

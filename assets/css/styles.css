@@ -244,6 +244,8 @@ body:not([data-van='live']) .live-dot { background: #9a9a9a; }
 body:not([data-van='live']) .live-dot::after { display: none; }
 body[data-van='demo'] .live-pill { background: var(--white); color: var(--black); box-shadow: none; }
 body[data-van='demo'] .live-dot { background: var(--black); }
+/* No signal: the van's place is worked out, not known. */
+.is-estimated .trip-bus, .is-estimated .trip-fill { opacity: 0.55; }
 @keyframes ping { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
 
 /* Map view switcher: a sliding white thumb marks the active view. */

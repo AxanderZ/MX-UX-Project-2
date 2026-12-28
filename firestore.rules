@@ -13,8 +13,9 @@ service cloud.firestore {
         && request.auth.token.auth_time > request.time.toMillis() / 1000 - 30 * 24 * 60 * 60;
     }
 
-    // The van's phone. Its sign-in has no time limit, so sharing never stops by itself. Approve it by adding a document in the Firebase console: collection
-    // `drivers`, document ID = the phone account's User UID. Apps can't read or change that list.
+    // The van's phone. Its sign-in has no time limit, so sharing never stops by itself.
+    // Approve it by adding a document in the Firebase console: collection `drivers`,
+    // document ID = the phone account's User UID. Apps can't read or change that list.
     function isDriver() {
       return request.auth != null
         && exists(/databases/$(database)/documents/drivers/$(request.auth.uid));
@@ -26,13 +27,16 @@ service cloud.firestore {
         (d.active == false && d.keys().hasOnly(['active', 'updatedAt']))
         || (d.active == true
           && d.keys().hasAll(['active', 'lat', 'lng', 'accuracy', 'recordedAt', 'updatedAt'])
-          && d.keys().hasOnly(['active', 'lat', 'lng', 'accuracy', 'recordedAt', 'updatedAt', 'speed', 'heading'])
+          && d.keys().hasOnly(['active', 'lat', 'lng', 'accuracy', 'recordedAt', 'updatedAt', 'speed', 'heading', 'next', 'at'])
           && d.lat is number && d.lat >= 42.442 && d.lat <= 42.514
           && d.lng is number && d.lng >= -71.390 && d.lng <= -71.333
           && d.accuracy is number && d.accuracy >= 0 && d.accuracy <= 100
           && d.recordedAt is timestamp
           && (!('speed' in d) || d.speed is number)
-          && (!('heading' in d) || d.heading is number)));
+          && (!('heading' in d) || d.heading is number)
+          // The next stop, and the stop it's standing at: 0 Curtis Center, 1 Stop 1, 2 Stop 2.
+          && (!('next' in d) || d.next in [0, 1, 2])
+          && (!('at' in d) || d.at in [0, 1, 2])));
     }
 
     // Where the van is now. One document that is overwritten, so no history is kept.

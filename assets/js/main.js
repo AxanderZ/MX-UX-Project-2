@@ -1,5 +1,5 @@
 import { STOPS, SCHEDULE, dayKey, formatClock, pickupTimes, STOP_OFFSETS } from './schedule.js?v=3';
-import { getVan, trackerReady } from './tracker.js?v=2';
+import { getVan, trackerReady } from './tracker.js?v=3';
 
 const { gsap } = window;
 const $ = (s, root = document) => root.querySelector(s);
@@ -15,7 +15,7 @@ document.documentElement.classList.add('js');
 let map = null;
 const mapEl = $('[data-map]');
 // Bump ?v= with map changes: GitHub Pages lets browsers cache files for 10 minutes.
-const mapReady = import('./map.js?v=5')
+const mapReady = import('./map.js?v=6')
   .then(async (mod) => ({
     map: await mod.createMap({ container: mapEl, canvas: $('[data-map-canvas]'), labels: $('[data-map-labels]') }),
     REST: mod.REST,
@@ -149,42 +149,46 @@ const inService = (now) => {
   const m = now.getHours() * 60 + now.getMinutes();
   return m >= open[0] * 60 + open[1] && m < close[0] * 60 + close[1];
 };
-const ago = (ms) => (ms < 60000 ? `${Math.floor(ms / 10000) * 10} sec ago` : 'over a minute ago');
+const ago = (sec) => {
+  if (sec < 60) return `${Math.max(10, Math.floor(sec / 10) * 10)} sec ago`;
+  return `${Math.floor(sec / 60)} min ago`;
+};
 
 /** The words on the Live sheet for the van's state. */
 function describe(s) {
   const now = new Date();
   if (s.kind === 'connecting') return { label: 'Shuttle', stop: 'Finding it', num: '', unit: '', time: '' };
-  if (s.kind === 'off' || !s.mode) {
+  if (s.kind === 'off' || !s.mode || s.lost) {
     const run = nextRun(now);
     const [num, unit] = run ? formatClock(run.date).split(' ') : ['', ''];
     return {
-      label: inService(now) ? 'The van isn’t sharing its location' : 'Not running right now',
+      label: s.lost ? `Signal lost ${ago(s.silent)}` : inService(now) ? 'The van isn’t sharing its location' : 'Not running right now',
       stop: 'Next run', num, unit,
       time: !run ? '' : run.today ? 'Leaves Curtis Center' : 'Tomorrow, Curtis Center',
     };
   }
-  const lost = s.kind === 'lost' ? `Last seen ${ago(s.age)}` : '';
-  if (s.mode === 'detour') {
-    return { label: lost ? 'Signal lost' : 'Follow it on the map', stop: 'Off the route', num: '', unit: '', time: lost || 'No arrival time' };
-  }
-  if (lost) {
-    return { label: 'Signal lost near', stop: STOPS[s.mode === 'boarding' ? s.atStop : s.nextStop].name, num: '–', unit: '', time: lost };
-  }
+  const last = `Last signal ${ago(s.silent)}`;
   if (s.mode === 'boarding') {
+    const stop = STOPS[s.atStop].name;
+    if (s.estimated) return { label: 'Last seen at', stop, num: '–', unit: '', time: last };
     const run = s.atStop === 0 && s.kind === 'live' ? nextRun(now) : null;
     const soon = run && run.date - now < 25 * 60000;
-    return { label: 'Boarding at', stop: STOPS[s.atStop].name, num: 'Here', unit: '', time: soon ? `Leaves ${formatClock(run.date)}` : 'Leaves soon' };
+    return { label: 'Boarding at', stop, num: 'Here', unit: '', time: soon ? `Leaves ${formatClock(run.date)}` : 'Leaves soon' };
   }
   const stop = STOPS[s.nextStop].name;
-  if (s.secondsToNext < 45) return { label: 'Next stop', stop, num: 'Now', unit: '', time: 'Pulling in' };
-  return {
-    label: 'Next stop', stop, num: String(Math.ceil(s.secondsToNext / 60)), unit: 'min',
-    time: `Arrives ${formatClock(new Date(now.getTime() + s.secondsToNext * 1000))}`,
-  };
+  if (s.waiting) return { label: 'Should be arriving at', stop, num: 'Soon', unit: '', time: last };
+  // No signal: a range, never one exact number.
+  if (s.estimated) {
+    const from = Math.floor(s.range[0] / 60), to = Math.max(1, Math.ceil(s.range[1] / 60));
+    return { label: 'Next stop, estimated', stop, num: from < 1 ? `<${to}` : `${from}–${to}`, unit: 'min', time: last };
+  }
+  if (s.secondsToNext < 45 && !s.about) return { label: 'Next stop', stop, num: 'Now', unit: '', time: 'Pulling in' };
+  const minutes = String(Math.ceil(s.secondsToNext / 60));
+  if (s.about) return { label: 'Next stop', stop, num: `~${minutes}`, unit: 'min', time: 'Rough estimate' };
+  return { label: 'Next stop', stop, num: minutes, unit: 'min', time: `Arrives ${formatClock(new Date(now.getTime() + s.secondsToNext * 1000))}` };
 }
 
-const PILL = { connecting: 'Connecting', live: 'Live', lost: 'Signal lost', off: 'Not sharing', demo: 'Demo' };
+const PILL = { connecting: 'Connecting', live: 'Live', estimated: 'Estimated', lost: 'Signal lost', off: 'Not sharing', demo: 'Demo' };
 let state = { kind: 'connecting' };
 function renderState() {
   const s = (state = getVan());
@@ -200,8 +204,9 @@ function renderState() {
   setText(els.unit, t.unit);
   setText(els.time, t.time);
 
-  // The trip bar and stop highlights need a place on the loop.
-  const placed = s.progress !== undefined;
+  // The trip bar and stop highlights need a van to show.
+  const placed = s.mode !== undefined && !s.lost;
+  document.body.classList.toggle('is-estimated', !!s.estimated);
   els.trip.classList.toggle('is-empty', !placed);
   if (placed) {
     const pct = (s.progress * 100).toFixed(2) + '%';
@@ -211,13 +216,13 @@ function renderState() {
   const reached = placed ? Math.floor(s.progress * 3 + 0.0001) : -1;
   els.tripStops.forEach((li, i) => {
     li.classList.toggle('is-passed', i <= reached);
-    li.classList.toggle('is-next', s.mode === 'driving' && i === (s.nextStop || 3));
-    li.classList.toggle('is-here', s.mode === 'boarding' && i === s.atStop);
+    li.classList.toggle('is-next', placed && s.mode === 'driving' && i === (s.nextStop || 3));
+    li.classList.toggle('is-here', placed && s.mode === 'boarding' && i === s.atStop);
   });
 
   if (map) {
-    map.setShuttle(placed ? s.progress : s.mode === 'detour' ? s : null);
-    map.setNextStop(s.mode === 'boarding' ? s.atStop : s.mode === 'driving' ? s.nextStop : -1);
+    map.setShuttle(s.mode ? { x: s.x, z: s.z, heading: s.heading, way: s.way, gone: s.gone, faded: s.estimated } : null);
+    map.setNextStop(!placed ? -1 : s.mode === 'boarding' ? s.atStop : s.nextStop);
   }
 }
 trackerReady.catch((err) => console.warn('Tracker unavailable', err));
@@ -238,14 +243,14 @@ function nextAt(stopIndex) {
 }
 function renderStops() {
   const s = state;
-  const here = s.mode === 'boarding' ? s.atStop : null;
+  const here = s.mode === 'boarding' && !s.estimated ? s.atStop : null;
   $$('[data-stop-row]').forEach((row) => {
     const i = Number(row.dataset.stopRow);
     const n = nextAt(i);
     $('[data-stop-next]', row).textContent = n ? n.label : '';
     $('[data-stop-in]', row).textContent = !n ? 'No more runs' : n.tomorrow ? 'Tomorrow' : n.in <= 1 ? 'Now' : `in ${n.in} min`;
     const isHere = here === i;
-    const isNext = s.mode === 'driving' && s.nextStop === i;
+    const isNext = s.mode === 'driving' && !s.lost && s.nextStop === i;
     row.classList.toggle('is-here', isHere);
     row.classList.toggle('is-next', isNext);
     $('[data-stop-badge]', row).textContent = isHere ? 'Shuttle is here' : isNext ? 'Shuttle heading here' : '';

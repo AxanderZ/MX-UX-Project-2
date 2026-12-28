@@ -25,6 +25,8 @@ enum Status: Equatable {
 @MainActor
 final class Sharer: ObservableObject {
     static let interval: TimeInterval = 10
+    /// After a failed send, so the van is back on the map soon after signal returns.
+    static let retry: TimeInterval = 3
 
     @Published private(set) var status: Status = .signedOut
     @Published private(set) var lastSent: Date?
@@ -44,6 +46,9 @@ final class Sharer: ObservableObject {
     private var lastAttempt: Date?
     private var lastResult: WriteResult = .saved
     private var busy = false
+    private lazy var nextStop = NextStop()
+    private var answer: NextStop.Answer?
+    private var lastFollowed: Date?
 
     init(config: Config, account: Account, http: HTTP, settings: UserDefaults) {
         self.config = config
@@ -110,14 +115,24 @@ final class Sharer: ObservableObject {
         return nil
     }
 
+    /// Keeps track of the trip from every reading, also while there's no signal to send it with.
+    private func follow(now: Date) {
+        guard obstacle(at: now) == nil, let fix else { return }
+        if let lastFollowed, fix.time >= lastFollowed, fix.time.timeIntervalSince(lastFollowed) < 2 { return }
+        lastFollowed = fix.time
+        answer = nextStop?.update(fix)
+    }
+
     func tick(now: Date = Date()) async {
+        follow(now: now)
         guard !busy else { return }
         busy = true
         defer { busy = false }
 
         let stop = obstacle(at: now)
         if let stop { status = stop }
-        let due = lastAttempt.map { now.timeIntervalSince($0) >= Self.interval || now < $0 } ?? true
+        let wait = lastResult == .failed || status == .noConnection ? Self.retry : Self.interval
+        let due = lastAttempt.map { now.timeIntervalSince($0) >= wait || now < $0 } ?? true
 
         if stop == nil {
             guard due, let fix else { return }
@@ -140,7 +155,7 @@ final class Sharer: ObservableObject {
             let token = try await account.token(now: now)
             guard obstacle(at: now) == nil else { return } // paused while fetching the token
             mustClear = true
-            lastResult = await database.share(fix, token: token)
+            lastResult = await database.share(fix, answer, token: token)
         } catch {
             status = (error as? AccountError) == .signedOut ? .signedOut : .noConnection
             return

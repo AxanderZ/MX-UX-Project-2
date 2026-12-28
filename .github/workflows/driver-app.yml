@@ -31,6 +31,7 @@ jobs:
           ls "$APP"
           plutil -p "$APP/Info.plist" | grep -A2 -E "UIBackgroundModes|CFBundleIdentifier|MinimumOS|CFBundleIconName|DTSDKName"
           test -f "$APP/PrivacyInfo.xcprivacy"
+          for f in roads.js.txt trip.js.txt roads.json; do cmp "$APP/$f" "Core/Shared/$f"; done
           ! strings "$APP/StripeRideDriver" | grep -q PREVIEW_SCREEN
 
   simulator:

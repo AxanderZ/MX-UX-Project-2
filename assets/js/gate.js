@@ -5,7 +5,7 @@
 // private (the van's real location) must live in Firestore behind firestore.rules, never
 // in this repo or in an API the page can call without a signed-in user.
 
-import { onUser, signIn, isDemo, isLoaded } from './auth.js?v=4';
+import { onUser, signIn, isDemo, isLoaded } from './auth.js?v=5';
 
 const gate = document.querySelector('[data-gate]');
 const button = gate.querySelector('[data-gate-signin]');
@@ -31,7 +31,7 @@ async function open() {
   opened = true;
   document.body.append(document.querySelector('[data-app]').content.cloneNode(true));
   try {
-    await Promise.all([import('./main.js?v=10'), import('./account.js?v=5')]);
+    await Promise.all([import('./main.js?v=11'), import('./account.js?v=6')]);
   } catch (err) {
     console.warn('App unavailable', err);
     ask('StripeRide didn’t finish loading. Reload the page to try again.');

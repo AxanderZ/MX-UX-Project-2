@@ -95,7 +95,7 @@ let monday = at("2027-01-04 16:00:00")
         #expect(req.url!.absoluteString == "https://firestore.googleapis.com/v1/projects/p/databases/(default)/documents:commit")
         #expect(req.value(forHTTPHeaderField: "Authorization") == "Bearer id2")
         #expect((r.google.writes[0]["update"] as! [String: Any])["name"] as? String == "projects/p/databases/(default)/documents/shuttle/current")
-        #expect(Set(r.google.stored!.keys) == ["active", "lat", "lng", "accuracy", "recordedAt", "speed", "heading"])
+        #expect(Set(r.google.stored!.keys) == ["active", "lat", "lng", "accuracy", "recordedAt", "speed", "heading", "next"])
         #expect((r.google.stored!["recordedAt"] as! [String: String])["timestampValue"] == "2027-01-04T21:00:00.000Z")
         #expect(r.google.requests.allSatisfy { !$0.url!.absoluteString.contains("key=") })
     }
@@ -169,6 +169,51 @@ let monday = at("2027-01-04 16:00:00")
         r.google.writeStatus = 200; await r.tick(monday + 20); #expect(r.sharer.status == .sharing)
         #expect(r.google.requests.filter { $0.url!.host!.hasPrefix("securetoken") }.count == 3)
         r.google.writeStatus = 403; await r.tick(monday + 30); #expect(r.sharer.status == .notAllowed)
+    }
+}
+
+/// Replays trips recorded from the website's simulator (tests/make-trips.mjs).
+@Suite @MainActor struct NextStops {
+    struct Trip: Decodable { let name: String; let expected: String; let readings: [[Double?]] }
+    static let trips: [Trip] = {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("trips.json")
+        return try! JSONDecoder().decode([Trip].self, from: Data(contentsOf: url))
+    }()
+    static func fix(_ r: [Double?], from start: Date) -> Fix {
+        Fix(latitude: r[1]!, longitude: r[2]!, accuracy: 6, speed: r[3]!, heading: r[4], time: start + r[0]!)
+    }
+
+    @Test(arguments: 0..<4) func sameAnswersAsTheWebsite(_ i: Int) throws {
+        let trip = Self.trips[i], logic = try #require(NextStop())
+        var said: [String] = []
+        for r in trip.readings {
+            let a = try #require(logic.update(Self.fix(r, from: monday)))
+            let key = a.at.map { "at \($0)" } ?? "to \(a.next)"
+            if said.last != key { said.append(key) }
+        }
+        #expect(said.joined(separator: ", ") == trip.expected, "\(trip.name)")
+    }
+
+    /// Loses signal for three minutes while the van drives past Stop 1.
+    @Test func noticesASkippedStopWithoutSignal() async throws {
+        let trip = try #require(Self.trips.first { $0.name == "skip1" }), r = Rig()
+        let back = 480.0
+        for x in trip.readings where x[0]! <= back {
+            let t = monday + x[0]!
+            r.google.offline = x[0]! >= 300 && x[0]! < back
+            await r.tick(t, Self.fix(x, from: monday))
+            if x[0]! == 290 { #expect((r.google.stored?["next"] as? [String: String])?["integerValue"] == "1") }
+        }
+        // The first reading after signal returns goes out at once, with the right stop.
+        #expect((r.google.stored?["next"] as? [String: String])?["integerValue"] == "2")
+        #expect(r.sharer.lastSent == monday + back)
+    }
+
+    @Test func triesAgainSoonAfterAFailedSend() async {
+        let r = Rig(); r.google.offline = true; await r.tick(monday); r.google.offline = false
+        await r.tick(monday + 2); #expect(r.google.writes.isEmpty)
+        await r.tick(monday + 3); #expect(r.google.writes.count == 1)
+        await r.tick(monday + 6); #expect(r.google.writes.count == 1)
     }
 }
 

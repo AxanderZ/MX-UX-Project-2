@@ -1,6 +1,6 @@
 // Header account control: an avatar with a small menu. The login page (gate.js) handles signing in.
 
-import { onUser, signOut } from './auth.js?v=4';
+import { onUser, signOut } from './auth.js?v=5';
 
 const slot = document.querySelector('[data-account]');
 

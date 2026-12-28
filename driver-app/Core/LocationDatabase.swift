@@ -8,7 +8,7 @@ struct LocationDatabase {
     let config: Config
     let http: HTTP
 
-    func share(_ fix: Fix, token: String) async -> WriteResult {
+    func share(_ fix: Fix, _ stop: NextStop.Answer?, token: String) async -> WriteResult {
         var fields: [String: Any] = [
             "active": ["booleanValue": true],
             "lat": ["doubleValue": fix.latitude],
@@ -18,6 +18,10 @@ struct LocationDatabase {
         ]
         if let speed = fix.speed { fields["speed"] = ["doubleValue": speed] }
         if let heading = fix.heading { fields["heading"] = ["doubleValue": heading] }
+        if let stop {
+            fields["next"] = ["integerValue": String(stop.next)]
+            if let at = stop.at { fields["at"] = ["integerValue": String(at)] }
+        }
         return await write(fields, token: token)
     }
 

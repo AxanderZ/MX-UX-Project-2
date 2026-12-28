@@ -37,5 +37,6 @@ Without Xcode, `swift test` in this folder checks the sharing logic.
 
 - `Core/`: hours, area, sign-in and sending. No iPhone-only code, so it can be tested on any Mac.
 - `App/`: screens, GPS and Keychain.
+- `Core/Shared/`: copies of the website's `roads.js`, `trip.js` and `roads.json`, which work out the next stop and notice skipped ones. Change the originals in `assets/`, then run `./sync.sh` and `node ../tests/make-trips.mjs`.
 - Service hours are in `Core/ServiceHours.swift`. Keep them the same as `assets/js/schedule.js`.
 - The service area is in `Core/Fix.swift`. Keep it the same as `firestore.rules`.
