@@ -12,7 +12,10 @@ A landing page for the Middlesex School town shuttle: a live 3D map of the shutt
 - `assets/js/gate.js`: the login gate. The app is not built or loaded until a verified @mxschool.edu account signs in
 - `assets/js/main.js`: tabs, the next-stop sheet, the Stops and Times panels, and the intro motion (GSAP)
 - `assets/js/map.js`: the 3D map (Three.js)
-- `assets/js/schedule.js`: the shuttle timing model (simulated until real GPS is connected)
+- `assets/js/tracker.js`: where the van is: live, signal lost, not sharing, or demo. It reads the position the driver app sends to Firestore
+- `assets/js/route.js`, `van.js`, `freshness.js`: place a GPS reading on the route, move the van smoothly between readings, and tell how old a reading is
+- `assets/js/demo.js`: **temporary** made-up van, labeled Demo (see below)
+- `assets/js/schedule.js`: service hours, run times, and typical drive times
 - `assets/js/pickup.js`, `assets/css/pickup.css`: pickup sign-up, paused and not loaded (its page markup is in commit 5406a1c)
 - `assets/js/auth.js`, `assets/js/firebase-config.js`: Google sign-in (@mxschool.edu only) and pickup storage in Firestore
 - `firestore.rules`: who can read and write pickups and the van's position
@@ -27,9 +30,11 @@ The login keeps people out of the app, but this repo and the files on a static s
 
 ## Status
 
-Work in progress for UX class. The shuttle's position is simulated from the clock (it leaves Curtis Center when service opens, then every 20 minutes).
+Work in progress for UX class. The map is ready for the real van, but the driver app isn't on the shuttle's phone yet, so it shows a demo.
 
-Preview options: add `?speed=20` to the URL to run the shuttle 20x faster, or `?offset=8` to jump 8 minutes into the loop.
+**The demo** sends made-up positions every 10 seconds, in the same form as the phone, inside each visitor's own page. Nothing is written to the database. It stops for good once the phone has shared a position. To remove it by hand, set `DEMO` to `false` in `assets/js/demo.js`.
+
+To show the demo after that, add `?demo` to the URL. `?speed=20` runs it 20x faster and `?offset=8` jumps 8 minutes into the loop. `node --test tests/tracker.test.mjs` checks the position matching.
 
 ## Credits
 

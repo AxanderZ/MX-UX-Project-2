@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/styles.css?v=7">
+  <link rel="stylesheet" href="assets/css/styles.css?v=8">
 
   <!-- Home-screen app on iPhone: if iOS reports a viewport shorter than the screen,
        fill the screen instead of leaving a gap under the tab bar (see styles.css). -->
@@ -41,7 +41,7 @@
     })();
   </script>
   <script src="assets/vendor/gsap.min.js" defer></script>
-  <script type="module" src="assets/js/gate.js?v=1"></script>
+  <script type="module" src="assets/js/gate.js?v=2"></script>
   <!-- Installable app: the service worker only adds an offline fallback. -->
   <script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js'); });</script>
 </head>
@@ -105,11 +105,11 @@
       <canvas class="map-canvas" data-map-canvas aria-hidden="true"></canvas>
       <div class="map-labels" data-map-labels aria-hidden="true"></div>
       <div class="map-shade" aria-hidden="true"></div>
-      <p class="map-fallback" data-map-fallback hidden>The live map needs WebGL. The next stop below still updates in real time.</p>
+      <p class="map-fallback" data-map-fallback hidden>The live map needs WebGL. The next stop below still updates.</p>
     </div>
 
     <div class="map-controls" data-map-controls>
-      <span class="live-pill" role="status"><span class="live-dot" aria-hidden="true"></span>Live</span>
+      <span class="live-pill" role="status"><span class="live-dot" aria-hidden="true"></span><span data-van-pill>Connecting</span></span>
       <div class="map-modes" role="group" aria-label="Map view" data-map-modes>
         <span class="map-modes-thumb" aria-hidden="true" data-mode-thumb></span>
         <button type="button" data-mode="trip" aria-pressed="true">Next stop</button>

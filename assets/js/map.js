@@ -11,6 +11,7 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
+import { loadData } from './route.js?v=1';
 
 const RED = 0xd31245;
 // Resting camera angle; main.js tweens to these after the intro.
@@ -106,10 +107,7 @@ function buildingGeometry(list) {
 }
 
 export async function createMap({ container, canvas, labels }) {
-  const data = await fetch(new URL('../data/concord.json', import.meta.url)).then((r) => {
-    if (!r.ok) throw new Error(`Map data ${r.status}`);
-    return r.json();
-  });
+  const data = await loadData();
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 1);
@@ -319,6 +317,8 @@ export async function createMap({ container, canvas, labels }) {
   let width = 1, height = 1, left = 0, top = 0;
   let driftT = 0; // clock for the idle drift; paused while the map is moved by hand
   let progress = 0;
+  let hidden = true;   // no van to show
+  let detour = null;   // { x, z, heading } when the van is off its route
   let mode = 'route';
   let visible = true;
   let raf = 0;
@@ -411,7 +411,8 @@ export async function createMap({ container, canvas, labels }) {
   const tripPts = Array.from({ length: 37 }, () => new THREE.Vector2());
   function desiredFrame(d, nextD) {
     if (mode === 'free') return cam; // moved by hand: hold where the user put it
-    if (mode === 'route') return routeFrame;
+    if (mode === 'route' || hidden) return routeFrame;
+    if (detour) return { x: detour.x / 10, z: detour.z / 10, dist: mode === 'shuttle' ? 30 : 320 };
     if (mode === 'shuttle') return { x: shuttlePos.x, z: shuttlePos.z, dist: 30 };
     // Trip: the shuttle plus the road ahead to its next stop.
     tripPts.forEach((v, i) => {
@@ -475,8 +476,14 @@ export async function createMap({ container, canvas, labels }) {
 
     // Shuttle position along the real path
     pointAt(d, shuttlePos);
-    shuttleRoot.position.copy(shuttlePos);
     shuttle.rotation.y = Math.atan2(tangent.x, tangent.y);
+    if (detour) {
+      const h = THREE.MathUtils.degToRad(detour.heading);
+      shuttlePos.set(detour.x / 10, 0, detour.z / 10);
+      shuttle.rotation.y = Math.atan2(Math.sin(h), -Math.cos(h));
+    }
+    shuttleRoot.position.copy(shuttlePos);
+    shuttleRoot.visible = !hidden;
 
     const dist = aim();
 
@@ -770,7 +777,12 @@ export async function createMap({ container, canvas, labels }) {
     view,
     onFree: null,  // called when the user takes the map out of the automatic views
     onWake: null,  // called on a touch while gestures are off (during the intro)
-    setShuttle(p) { progress = p; },
+    /** Progress 0..1 around the loop, or { x, z, heading } in meters when off it, or null for no van. */
+    setShuttle(p) {
+      hidden = p === null;
+      detour = p !== null && typeof p === 'object' ? p : null;
+      if (typeof p === 'number') progress = p;
+    },
     setNextStop(i) { labelEls.forEach((el, k) => el.classList.toggle('is-next', k === i)); },
     setMode(m) { mode = m; stopMotion(); },
     setInteractive(on) { interactive = on; container.classList.toggle('is-interactive', on); },

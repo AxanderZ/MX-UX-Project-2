@@ -229,7 +229,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .map-controls > * { pointer-events: auto; }
 body:not([data-view='live']) .map-controls { opacity: 0; visibility: hidden; }
 .live-pill {
-  display: none; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px;
+  display: inline-flex; margin-right: auto; white-space: nowrap; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px;
   background: rgba(18, 18, 18, 0.8); box-shadow: inset 0 0 0 1px var(--line);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   font-size: 14px; font-weight: 500;
@@ -239,6 +239,11 @@ body:not([data-view='live']) .map-controls { opacity: 0; visibility: hidden; }
   content: ''; position: absolute; inset: -4px; border-radius: 50%;
   border: 1.5px solid var(--red); animation: ping 2s var(--ease-out) infinite;
 }
+/* Red and pulsing means one thing: this is the real van, right now. */
+body:not([data-van='live']) .live-dot { background: #9a9a9a; }
+body:not([data-van='live']) .live-dot::after { display: none; }
+body[data-van='demo'] .live-pill { background: var(--white); color: var(--black); box-shadow: none; }
+body[data-van='demo'] .live-dot { background: var(--black); }
 @keyframes ping { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
 
 /* Map view switcher: a sliding white thumb marks the active view. */
@@ -293,6 +298,12 @@ body:not([data-view='live']) .map-controls { opacity: 0; visibility: hidden; }
 .panel-h3 { margin-top: 28px; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
 .panel-note { margin-top: 18px; font-size: 14px; color: var(--ink-3); text-wrap: pretty; }
 
+@media (max-width: 359px) {
+  .map-controls { gap: 6px; }
+  .live-pill { padding: 0 10px; gap: 6px; font-size: 13px; }
+  .map-modes button { padding: 0 8px; font-size: 12px; }
+}
+
 /* ---------- Live sheet ---------- */
 .sheet-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .sheet-kicker { font-size: 14px; color: var(--ink-3); }
@@ -312,6 +323,7 @@ body:not([data-view='live']) .map-controls { opacity: 0; visibility: hidden; }
   translate: -50% -50%; border-radius: 6px;
   background: var(--red); box-shadow: 0 0 0 3px var(--white), 0 2px 6px rgba(0, 0, 0, 0.25);
 }
+.trip.is-empty .trip-fill, .trip.is-empty .trip-bus { visibility: hidden; }
 .trip-stop { position: relative; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; width: 0; }
 .trip-stop:first-child { align-items: flex-start; }
 .trip-stop.trip-return { align-items: flex-end; }
@@ -404,7 +416,6 @@ html.js:not(.is-ready) .panel.is-active { opacity: 0; transform: translateY(40px
   .panel-title { font-size: 32px; }
 
   .map-controls { left: auto; right: var(--gutter); bottom: auto; top: calc(var(--header-h) + env(safe-area-inset-top) + 8px); }
-  .live-pill { display: inline-flex; }
   .map-modes button { padding: 0 14px; font-size: 14px; }
   .map-credit { top: auto; bottom: 12px; }
   .toast { bottom: 24px; }

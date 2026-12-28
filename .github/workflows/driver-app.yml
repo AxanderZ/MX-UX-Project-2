@@ -74,6 +74,7 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
+      - run: node --test tests/tracker.test.mjs
       - run: |
           mkdir "$RUNNER_TEMP/r" && cp firestore.rules tests/rules.test.mjs "$RUNNER_TEMP/r" && cd "$RUNNER_TEMP/r"
           echo '{"firestore":{"rules":"firestore.rules"},"emulators":{"firestore":{"port":8089},"ui":{"enabled":false}}}' > firebase.json

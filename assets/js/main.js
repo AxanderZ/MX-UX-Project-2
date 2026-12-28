@@ -1,4 +1,5 @@
-import { STOPS, SCHEDULE, dayKey, simNow, getShuttleState, formatClock, pickupTimes, STOP_OFFSETS } from './schedule.js?v=3';
+import { STOPS, SCHEDULE, dayKey, formatClock, pickupTimes, STOP_OFFSETS } from './schedule.js?v=3';
+import { getVan, trackerReady } from './tracker.js?v=1';
 
 const { gsap } = window;
 const $ = (s, root = document) => root.querySelector(s);
@@ -14,7 +15,7 @@ document.documentElement.classList.add('js');
 let map = null;
 const mapEl = $('[data-map]');
 // Bump ?v= with map changes: GitHub Pages lets browsers cache files for 10 minutes.
-const mapReady = import('./map.js?v=4')
+const mapReady = import('./map.js?v=5')
   .then(async (mod) => ({
     map: await mod.createMap({ container: mapEl, canvas: $('[data-map-canvas]'), labels: $('[data-map-labels]') }),
     REST: mod.REST,
@@ -112,9 +113,12 @@ const els = {
   time: $('[data-eta-time]'),
   fill: $('[data-trip-fill]'),
   bus: $('[data-trip-bus]'),
+  trip: $('[data-trip]'),
   tripStops: $$('[data-trip-stop]'),
+  pill: $('[data-van-pill]'),
 };
-const last = { stop: '', num: '', unit: '' };
+const last = { kind: null, stop: null, num: null };
+const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 
 function rollText(el, value, animate = true) {
   if (el.textContent === value) return;
@@ -126,52 +130,97 @@ function rollText(el, value, animate = true) {
     { yPercent: 0, opacity: 1, filter: 'blur(0px)', duration: 0.7, ease: 'expo.out', clearProps: 'filter' });
 }
 
-let state = getShuttleState(simNow());
-function renderState() {
-  const s = (state = getShuttleState(simNow()));
-  let label, stop, num, unit, time;
-  if (s.mode === 'boarding') {
-    label = 'Boarding at';
-    stop = STOPS[s.atStop].name;
-    num = String(Math.ceil(s.secondsToNext));
-    unit = 'sec';
-    time = `Leaves ${formatClock(s.departsAt)}`;
-  } else {
-    label = 'Next stop';
-    stop = STOPS[s.nextStop].name;
-    if (s.secondsToNext < 45) {
-      num = 'Now';
-      unit = '';
-      time = 'Pulling in';
-    } else {
-      num = String(Math.ceil(s.secondsToNext / 60));
-      unit = 'min';
-      time = `Arrives ${formatClock(s.arrivesAt)}`;
+/** The next time a shuttle is due to leave Curtis Center: { date, today }. */
+function nextRun(now) {
+  for (let i = 0; i < 2; i++) {
+    const day = new Date(now);
+    day.setDate(now.getDate() + i);
+    const t = pickupTimes(0, day, now)[0];
+    if (t) {
+      const [h, m] = t.time.split(':').map(Number);
+      day.setHours(h, m, 0, 0);
+      return { date: day, today: i === 0 };
     }
   }
+  return null;
+}
+const inService = (now) => {
+  const { open, close } = SCHEDULE[dayKey(now)];
+  const m = now.getHours() * 60 + now.getMinutes();
+  return m >= open[0] * 60 + open[1] && m < close[0] * 60 + close[1];
+};
+const ago = (ms) => (ms < 60000 ? `${Math.floor(ms / 10000) * 10} sec ago` : 'over a minute ago');
 
-  els.label.textContent = label;
-  if (stop !== last.stop) { rollText(els.stop, stop); last.stop = stop; }
-  // Seconds tick every frame-ish; only roll when the unit or minute changes.
-  if (num !== last.num) { rollText(els.num, num, unit !== 'sec' || last.unit !== 'sec'); last.num = num; last.unit = unit; }
-  els.unit.textContent = unit;
-  els.time.textContent = time;
+/** The words on the Live sheet for the van's state. */
+function describe(s) {
+  const now = new Date();
+  if (s.kind === 'connecting') return { label: 'Shuttle', stop: 'Finding it', num: '', unit: '', time: '' };
+  if (s.kind === 'off' || !s.mode) {
+    const run = nextRun(now);
+    const [num, unit] = run ? formatClock(run.date).split(' ') : ['', ''];
+    return {
+      label: inService(now) ? 'The van isn’t sharing its location' : 'Not running right now',
+      stop: 'Next run', num, unit,
+      time: !run ? '' : run.today ? 'Leaves Curtis Center' : 'Tomorrow, Curtis Center',
+    };
+  }
+  const lost = s.kind === 'lost' ? `Last seen ${ago(s.age)}` : '';
+  if (s.mode === 'detour') {
+    return { label: lost ? 'Signal lost' : 'Follow it on the map', stop: 'Off the route', num: '', unit: '', time: lost || 'No arrival time' };
+  }
+  if (lost) {
+    return { label: 'Signal lost near', stop: STOPS[s.mode === 'boarding' ? s.atStop : s.nextStop].name, num: '–', unit: '', time: lost };
+  }
+  if (s.mode === 'boarding') {
+    const run = s.atStop === 0 && s.kind === 'live' ? nextRun(now) : null;
+    const soon = run && run.date - now < 25 * 60000;
+    return { label: 'Boarding at', stop: STOPS[s.atStop].name, num: 'Here', unit: '', time: soon ? `Leaves ${formatClock(run.date)}` : 'Leaves soon' };
+  }
+  const stop = STOPS[s.nextStop].name;
+  if (s.secondsToNext < 45) return { label: 'Next stop', stop, num: 'Now', unit: '', time: 'Pulling in' };
+  return {
+    label: 'Next stop', stop, num: String(Math.ceil(s.secondsToNext / 60)), unit: 'min',
+    time: `Arrives ${formatClock(new Date(now.getTime() + s.secondsToNext * 1000))}`,
+  };
+}
 
-  const pct = (s.progress * 100).toFixed(2) + '%';
-  els.fill.style.width = pct;
-  els.bus.style.left = pct;
-  const reachedIdx = Math.floor(s.progress * 3 + 0.0001);
+const PILL = { connecting: 'Connecting', live: 'Live', lost: 'Signal lost', off: 'Not sharing', demo: 'Demo' };
+let state = { kind: 'connecting' };
+function renderState() {
+  const s = (state = getVan());
+  const t = describe(s);
+  if (last.kind !== s.kind) {
+    last.kind = s.kind;
+    document.body.dataset.van = s.kind;
+    els.pill.textContent = PILL[s.kind];
+  }
+  setText(els.label, t.label);
+  if (t.stop !== last.stop) { rollText(els.stop, t.stop); last.stop = t.stop; }
+  if (t.num !== last.num) { rollText(els.num, t.num); last.num = t.num; }
+  setText(els.unit, t.unit);
+  setText(els.time, t.time);
+
+  // The trip bar and stop highlights need a place on the loop.
+  const placed = s.progress !== undefined;
+  els.trip.classList.toggle('is-empty', !placed);
+  if (placed) {
+    const pct = (s.progress * 100).toFixed(2) + '%';
+    els.fill.style.width = pct;
+    els.bus.style.left = pct;
+  }
+  const reached = placed ? Math.floor(s.progress * 3 + 0.0001) : -1;
   els.tripStops.forEach((li, i) => {
-    li.classList.toggle('is-passed', i <= reachedIdx);
-    li.classList.toggle('is-next', s.mode === 'driving' && i === s.leg + 1);
-    li.classList.toggle('is-here', s.mode === 'boarding' && i === s.leg + 1);
+    li.classList.toggle('is-passed', i <= reached);
+    li.classList.toggle('is-next', s.mode === 'driving' && i === (s.nextStop || 3));
+    li.classList.toggle('is-here', s.mode === 'boarding' && i === s.atStop);
   });
 
   if (map) {
-    map.setShuttle(s.progress);
-    map.setNextStop(s.mode === 'boarding' ? s.atStop : s.nextStop);
+    map.setShuttle(placed ? s.progress : s.mode === 'detour' ? s : null);
+    map.setNextStop(s.mode === 'boarding' ? s.atStop : s.mode === 'driving' ? s.nextStop : -1);
   }
 }
+trackerReady.catch((err) => console.warn('Tracker unavailable', err));
 
 /* ---------- Stops panel ---------- */
 const minutesUntil = (hhmm, now) => {

@@ -102,6 +102,28 @@ export async function signOut() {
   await fb.auth.signOut(fb.a);
 }
 
+/* ---------- The van ----------
+   One document, shuttle/current, written only by the shuttle's phone (see driver-app/):
+   { active, lat, lng, speed, heading, accuracy, recordedAt, updatedAt }. */
+
+/** Calls cb({ exists, data }) now and on every change. `data.updatedAt` is in milliseconds. */
+export function watchShuttle(cb) {
+  if (isDemo) { cb({ exists: false }); return; }
+  ready.then(() => {
+    const { fs, db } = fb;
+    fs.onSnapshot(fs.doc(db, 'shuttle', 'current'), (snap) => {
+      // Offline, Firestore answers "nothing here" from an empty cache. That isn't an answer.
+      if (!snap.exists()) { if (!snap.metadata.fromCache) cb({ exists: false }); return; }
+      const d = snap.data();
+      cb({ exists: true, data: { ...d, updatedAt: d.updatedAt?.toMillis() ?? Date.now() } });
+    }, (err) => {
+      // Until the new rules are published, the database refuses this.
+      console.info('No shuttle position available:', err.code);
+      cb({ exists: false });
+    });
+  });
+}
+
 /* ---------- Pickups ----------
    One document per request: { uid, name, email, stop: 'stop1' | 'stop2',
    date: 'YYYY-MM-DD', time: 'HH:MM', createdAt }. */
