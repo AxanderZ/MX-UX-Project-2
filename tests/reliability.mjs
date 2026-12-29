@@ -5,7 +5,7 @@
 // Exits with an error when a target is missed.
 import { readFileSync } from 'node:fs';
 import { createTrip } from '../assets/js/trip.js';
-import { createVan, LATE } from '../assets/js/van.js?v=2';
+import { createVan, LATE } from '../assets/js/van.js?v=3';
 import { createDrive } from '../assets/js/drive.js?v=1';
 
 const data = JSON.parse(readFileSync(new URL('../assets/data/roads.json', import.meta.url)));

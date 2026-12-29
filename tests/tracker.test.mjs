@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+globalThis.location = { search: '' };
 const { createRoads } = await import('../assets/js/roads.js');
 const { createTrip } = await import('../assets/js/trip.js');
 const { createVan } = await import('../assets/js/van.js');
@@ -124,4 +125,34 @@ test('age is right even when the visitor’s clock is wrong', () => {
   old.note(0, 3600000); // a position left from an hour ago
   assert.ok(old.age(3600000) >= 3599999);
   assert.equal(createFreshness().age(0), Infinity);
+});
+
+const { predictRides, rideTime } = await import('../assets/js/rides.js');
+const { formatClock } = await import('../assets/js/schedule.js');
+const monday = (h, m) => new Date(2027, 0, 4, h, m);
+const shown = (van, now) => {
+  const { when, rides } = predictRides(van, now);
+  return [when, ...rides.map((r) => r.stops.map((x) => rideTime(x, now, formatClock).replace(' pm', '')).join(' '))];
+};
+const LIVE = { kind: 'live', mode: 'driving', legs: [420, 420, 180], estimated: false, lost: false };
+test('the next three rides follow the van', () => {
+  assert.deepEqual(shown({ ...LIVE, nextStop: 1, secondsToNext: 240 }, monday(16, 0)), ['live', '– 4:04 4:08', '~4:15 ~4:22 ~4:26', '~4:35 ~4:42 ~4:46']);
+  // Three minutes later it is still three minutes from Stop 1, so everything moves.
+  assert.equal(shown({ ...LIVE, nextStop: 1, secondsToNext: 180 }, monday(16, 3))[1], '– 4:06 4:10');
+  assert.equal(shown({ ...LIVE, nextStop: 2, secondsToNext: 60 }, monday(16, 5))[1], '– – 4:06', 'Stop 1 was skipped');
+  const home = shown({ ...LIVE, nextStop: 0, secondsToNext: 120 }, monday(16, 10));
+  assert.equal(home.length, 4, 'heading home: three new rides');
+  assert.equal(home[1], '~4:13 ~4:20 ~4:24');
+  assert.equal(shown({ ...LIVE, mode: 'boarding', atStop: 0, nextStop: 1 }, monday(16, 0))[1], 'Here now 4:07 4:11');
+  assert.equal(shown({ ...LIVE, mode: 'boarding', atStop: 2, nextStop: 0 }, monday(16, 0))[1], '– – Here now');
+  assert.match(shown({ ...LIVE, estimated: true, nextStop: 1, secondsToNext: 240 }, monday(16, 0))[1], /^– ~4:04/);
+});
+test('no ride is promised past closing, or when the van can’t be seen', () => {
+  assert.equal(shown({ ...LIVE, nextStop: 0, secondsToNext: 120 }, monday(18, 30)).length, 3);
+  assert.equal(shown({ ...LIVE, nextStop: 1, secondsToNext: 120 }, monday(18, 58)).length, 2);
+  assert.equal(shown({ ...LIVE, nextStop: 0, secondsToNext: 120 }, monday(19, 10))[0], 'tomorrow');
+  assert.deepEqual(shown({ kind: 'off' }, monday(16, 0)), ['unknown']);
+  assert.deepEqual(shown({ ...LIVE, lost: true, nextStop: 1, secondsToNext: 1 }, monday(16, 0)), ['unknown']);
+  assert.match(shown({ kind: 'off' }, monday(9, 0)).join('|'), /^today\|~3:45 /);
+  assert.match(shown({ kind: 'off' }, new Date(2027, 0, 8, 20, 0)).join('|'), /^tomorrow\|~12:30 /);
 });

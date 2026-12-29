@@ -131,7 +131,7 @@ export function createVan(roads) {
     const out = {
       x: p.x + slip.x, z: p.z + slip.z, heading: ((turned % 360) + 360) % 360,
       way: fix.way, gone: fix.at === null ? Math.max(0, shown - base) : 0, // the road ahead, and how much of it is behind
-      nextStop: fix.next, silent: age, estimated: age > LATE, lost: age > (weak ? GIVE_UP_WEAK : GIVE_UP),
+      legs, nextStop: fix.next, silent: age, estimated: age > LATE, lost: age > (weak ? GIVE_UP_WEAK : GIVE_UP),
     };
     if (out.lost) { out.x = fix.place.x; out.z = fix.place.z; } // where it was last seen, no guessing
     if (fix.at !== null) return { ...out, mode: 'boarding', atStop: fix.at, progress: fix.at / 3 };

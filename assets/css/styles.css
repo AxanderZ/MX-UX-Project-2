@@ -365,7 +365,11 @@ body[data-van='demo'] .live-dot { background: var(--black); }
 .runs { width: 100%; margin-top: 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .runs th { padding: 0 0 8px; text-align: left; font-size: 13px; font-weight: 500; color: var(--ink-3); }
 .runs td { padding: 12px 0; border-top: 1px solid var(--line-dark); font-size: 16px; }
-.runs td:first-child { font-weight: 600; }
+.runs[hidden] { display: none; }
+.runs td.is-due, .runs td.is-here { font-weight: 600; }
+.runs td.is-here { color: var(--red); }
+.runs td.is-about, .runs td.is-passed { color: var(--ink-3); }
+.runs-none { margin-top: 10px; color: var(--ink-3); text-wrap: pretty; }
 .runs th:not(:first-child), .runs td:not(:first-child) { text-align: right; }
 .hours-list { margin-top: 10px; }
 .hours-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line-dark); }

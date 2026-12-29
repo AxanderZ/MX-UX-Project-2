@@ -11,7 +11,7 @@ import { watchShuttle } from './auth.js?v=5';
 import { loadRoads } from './route.js?v=2';
 import { createRoads } from './roads.js?v=1';
 import { createTrip } from './trip.js?v=1';
-import { createVan } from './van.js?v=2';
+import { createVan } from './van.js?v=3';
 import { createFreshness } from './freshness.js?v=1';
 import { DEMO, demoForced, startDemo } from './demo.js?v=2';
 

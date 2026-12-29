@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/styles.css?v=9">
+  <link rel="stylesheet" href="assets/css/styles.css?v=10">
 
   <!-- Home-screen app on iPhone: if iOS reports a viewport shorter than the screen,
        fill the screen instead of leaving a gap under the tab bar (see styles.css). -->
@@ -41,7 +41,7 @@
     })();
   </script>
   <script src="assets/vendor/gsap.min.js" defer></script>
-  <script type="module" src="assets/js/gate.js?v=4"></script>
+  <script type="module" src="assets/js/gate.js?v=5"></script>
   <!-- Installable app: the service worker only adds an offline fallback. -->
   <script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js'); });</script>
 </head>
@@ -146,7 +146,7 @@
       <section class="panel panel-tall" data-panel="stops" aria-labelledby="stops-title">
         <span class="sheet-grabber" aria-hidden="true"></span>
         <h2 class="panel-title" id="stops-title">Stops</h2>
-        <p class="panel-sub">One loop, about 20 minutes. The shuttle always returns to Curtis Center.</p>
+        <p class="panel-sub">The van runs when students need it, and always returns to Curtis Center.</p>
         <ol class="stoplist" data-stoplist>
           <li class="stoprow" data-stop-row="0">
             <span class="stop-dot" aria-hidden="true"></span>
@@ -185,11 +185,12 @@
         <h2 class="panel-title" id="times-title">Times</h2>
         <p class="times-status" data-times-status></p>
 
-        <h3 class="panel-h3" data-runs-title>Next runs</h3>
-        <table class="runs">
+        <h3 class="panel-h3" data-runs-title>Next 3 rides</h3>
+        <table class="runs" data-runs-table>
           <thead><tr><th scope="col">Leaves Curtis</th><th scope="col">Stop 1</th><th scope="col">Stop 2</th></tr></thead>
           <tbody data-runs></tbody>
         </table>
+        <p class="runs-none" data-runs-none hidden>Ride times appear here when the van is sharing its location.</p>
 
         <h3 class="panel-h3">Service hours</h3>
         <dl class="hours-list" data-hours>
@@ -197,7 +198,7 @@
           <div class="hours-row" data-day="sat"><dt>Saturday</dt><dd>12:30 – 7:15 pm</dd></div>
           <div class="hours-row" data-day="sun"><dt>Sunday</dt><dd>12:30 – 7:15 pm</dd></div>
         </dl>
-        <p class="panel-note">A shuttle leaves Curtis Center every 20 minutes, starting when service opens.</p>
+        <p class="panel-note">The van runs when students need it, so ride times are predictions. They change as it drives, and later rides are less certain.</p>
       </section>
     </div>
   </main>

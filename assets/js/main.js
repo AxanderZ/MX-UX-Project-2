@@ -1,5 +1,6 @@
-import { STOPS, SCHEDULE, dayKey, formatClock, pickupTimes, STOP_OFFSETS } from './schedule.js?v=3';
-import { getVan, trackerReady } from './tracker.js?v=3';
+import { STOPS, SCHEDULE, dayKey, formatClock } from './schedule.js?v=3';
+import { predictRides, rideAt, rideTime } from './rides.js?v=1';
+import { getVan, trackerReady } from './tracker.js?v=4';
 
 const { gsap } = window;
 const $ = (s, root = document) => root.querySelector(s);
@@ -130,25 +131,12 @@ function rollText(el, value, animate = true) {
     { yPercent: 0, opacity: 1, filter: 'blur(0px)', duration: 0.7, ease: 'expo.out', clearProps: 'filter' });
 }
 
-/** The next time a shuttle is due to leave Curtis Center: { date, today }. */
-function nextRun(now) {
-  for (let i = 0; i < 2; i++) {
-    const day = new Date(now);
-    day.setDate(now.getDate() + i);
-    const t = pickupTimes(0, day, now)[0];
-    if (t) {
-      const [h, m] = t.time.split(':').map(Number);
-      day.setHours(h, m, 0, 0);
-      return { date: day, today: i === 0 };
-    }
-  }
-  return null;
-}
 const inService = (now) => {
   const { open, close } = SCHEDULE[dayKey(now)];
   const m = now.getHours() * 60 + now.getMinutes();
   return m >= open[0] * 60 + open[1] && m < close[0] * 60 + close[1];
 };
+const closing = (now) => new Date(2000, 0, 1, ...SCHEDULE[dayKey(now)].close);
 const ago = (sec) => {
   if (sec < 60) return `${Math.max(10, Math.floor(sec / 10) * 10)} sec ago`;
   return `${Math.floor(sec / 60)} min ago`;
@@ -158,22 +146,23 @@ const ago = (sec) => {
 function describe(s) {
   const now = new Date();
   if (s.kind === 'connecting') return { label: 'Shuttle', stop: 'Finding it', num: '', unit: '', time: '' };
-  if (s.kind === 'off' || !s.mode || s.lost) {
-    const run = nextRun(now);
-    const [num, unit] = run ? formatClock(run.date).split(' ') : ['', ''];
+  if (s.lost) {
     return {
-      label: s.lost ? `Signal lost ${ago(s.silent)}` : inService(now) ? 'The van isn’t sharing its location' : 'Not running right now',
-      stop: 'Next run', num, unit,
-      time: !run ? '' : run.today ? 'Leaves Curtis Center' : 'Tomorrow, Curtis Center',
+      label: `Signal lost ${ago(s.silent)}`, stop: 'No live time', num: '–', unit: '',
+      time: s.mode === 'driving' ? `Was going to ${STOPS[s.nextStop].name}` : `Last seen at ${STOPS[s.atStop].name}`,
     };
+  }
+  if (s.kind === 'off' || !s.mode) {
+    if (inService(now)) return { label: 'The van isn’t sharing its location', stop: 'No live time', num: '–', unit: '', time: `Service until ${formatClock(closing(now))}` };
+    const { when, rides } = predictRides(s, now);
+    const [num, unit] = formatClock(new Date(rides[0].stops[0].at)).split(' ');
+    return { label: 'Not running right now', stop: 'First ride', num: `~${num}`, unit, time: when === 'today' ? 'From Curtis Center' : 'Tomorrow, Curtis Center' };
   }
   const last = `Last signal ${ago(s.silent)}`;
   if (s.mode === 'boarding') {
     const stop = STOPS[s.atStop].name;
     if (s.estimated) return { label: 'Last seen at', stop, num: '–', unit: '', time: last };
-    const run = s.atStop === 0 && s.kind === 'live' ? nextRun(now) : null;
-    const soon = run && run.date - now < 25 * 60000;
-    return { label: 'Boarding at', stop, num: 'Here', unit: '', time: soon ? `Leaves ${formatClock(run.date)}` : 'Leaves soon' };
+    return { label: 'Boarding at', stop, num: 'Here', unit: '', time: 'Leaves soon' };
   }
   const stop = STOPS[s.nextStop].name;
   if (s.waiting) return { label: 'Should be arriving at', stop, num: 'Soon', unit: '', time: last };
@@ -228,27 +217,17 @@ function renderState() {
 trackerReady.catch((err) => console.warn('Tracker unavailable', err));
 
 /* ---------- Stops panel ---------- */
-const minutesUntil = (hhmm, now) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return h * 60 + m - (now.getHours() * 60 + now.getMinutes());
-};
-function nextAt(stopIndex) {
-  const today = new Date();
-  const t = pickupTimes(stopIndex, today, today)[0];
-  if (t) return { label: t.label, in: minutesUntil(t.time, today) };
-  const tomorrow = new Date(today);
-  tomorrow.setDate(today.getDate() + 1);
-  const first = pickupTimes(stopIndex, tomorrow, today)[0];
-  return first ? { label: first.label, tomorrow: true } : null;
-}
 function renderStops() {
-  const s = state;
+  const s = state, now = new Date();
   const here = s.mode === 'boarding' && !s.estimated ? s.atStop : null;
+  const { when, rides } = predictRides(s, now);
   $$('[data-stop-row]').forEach((row) => {
     const i = Number(row.dataset.stopRow);
-    const n = nextAt(i);
-    $('[data-stop-next]', row).textContent = n ? n.label : '';
-    $('[data-stop-in]', row).textContent = !n ? 'No more runs' : n.tomorrow ? 'Tomorrow' : n.in <= 1 ? 'Now' : `in ${n.in} min`;
+    const n = rides.map((r) => r.stops[i]).find((x) => x.state !== 'passed');
+    const wait = n ? Math.max(0, Math.floor((rideAt(n, now) - now) / 60000)) : 0;
+    $('[data-stop-next]', row).textContent = n ? rideTime(n, now, formatClock) : '–';
+    $('[data-stop-in]', row).textContent = !n ? 'No live time' : when === 'tomorrow' ? 'Tomorrow' : when === 'today' ? 'First ride'
+      : n.state === 'here' ? 'Boarding' : wait < 1 ? 'Arriving' : `in ${n.state === 'about' ? 'about ' : ''}${wait} min`;
     const isHere = here === i;
     const isNext = s.mode === 'driving' && !s.lost && s.nextStop === i;
     row.classList.toggle('is-here', isHere);
@@ -271,29 +250,27 @@ function renderTimes() {
   status.textContent = running ? `Running now until ${clock(c)}.` : mins < o ? `Starts today at ${clock(o)}.` : 'Done for today.';
   status.classList.toggle('is-running', running);
 
-  // Departures from Curtis Center, with when each run reaches Stop 1 and Stop 2.
-  let deps = pickupTimes(0, now, now);
-  let label = 'Next runs';
-  if (!deps.length) {
-    const tomorrow = new Date(now);
-    tomorrow.setDate(now.getDate() + 1);
-    deps = pickupTimes(0, tomorrow, now);
-    label = 'First runs tomorrow';
+  // The rides, worked out from where the van is.
+  const { when, rides } = predictRides(state, now);
+  if (state.kind === 'demo') {
+    status.textContent = 'Demo van, so these times are made up.';
+    status.classList.remove('is-running');
   }
-  $('[data-runs-title]').textContent = label;
-  const body = $('[data-runs]');
-  body.innerHTML = '';
-  for (const d of deps.slice(0, 6)) {
-    const [h, m] = d.time.split(':').map(Number);
-    const dep = h * 60 + m;
+  $('[data-runs-title]').textContent = when === 'today' ? 'First rides today' : when === 'tomorrow' ? 'First rides tomorrow'
+    : rides.length === 1 ? 'Last ride today' : rides.length === 2 ? 'Last 2 rides today' : 'Next 3 rides';
+  $('[data-runs-table]').hidden = !rides.length;
+  $('[data-runs-none]').hidden = !!rides.length;
+  $('[data-runs]').replaceChildren(...rides.map((ride) => {
     const tr = document.createElement('tr');
-    for (const t of [dep, dep + STOP_OFFSETS[1], dep + STOP_OFFSETS[2]]) {
+    for (const x of ride.stops) {
       const td = document.createElement('td');
-      td.textContent = clock(t);
+      td.textContent = rideTime(x, now, formatClock);
+      td.className = `is-${x.state}`;
+      if (x.state === 'passed') td.setAttribute('aria-label', 'Already passed');
       tr.append(td);
     }
-    body.append(tr);
-  }
+    return tr;
+  }));
 }
 
 renderState();
@@ -304,7 +281,7 @@ window.addEventListener('resize', () => syncInsets(false));
 setInterval(() => {
   if (current === 'stops') renderStops();
   if (current === 'times') renderTimes();
-}, 15000);
+}, 2000);
 
 /* ---------- Intro ---------- */
 // The app chrome appears right away; the Live sheet slides in through its CSS transition.
