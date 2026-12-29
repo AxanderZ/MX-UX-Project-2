@@ -7,4 +7,4 @@ let map = null, roads = null;
 /** Streets, buildings and the usual route, as drawn. */
 export const loadData = () => (map ??= load('concord.json'));
 /** The road network, for arrival times. */
-export const loadRoads = () => (roads ??= load('roads.json?v=1'));
+export const loadRoads = () => (roads ??= load('roads.json?v=2'));

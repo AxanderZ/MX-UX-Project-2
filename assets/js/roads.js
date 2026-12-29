@@ -19,7 +19,9 @@ const angleBetween = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
 /** `averages` (see learn.js) corrects the usual speeds with what real rides have shown. */
 export function createRoads(data, averages = null) {
   const [lat0, lng0] = data.origin;
-  const M_LAT = 111320, M_LNG = 111320 * Math.cos((lat0 * Math.PI) / 180);
+  // Meters per degree. These must be the ones concord.json was made with, or the van and its path
+  // drift off the drawn map: 32 m at Curtis Center when they once differed.
+  const M_LAT = 110540, M_LNG = 111320 * Math.cos((lat0 * Math.PI) / 180);
   const toLocal = (lat, lng) => ({ x: (lng - lng0) * M_LNG, z: (lat0 - lat) * M_LAT });
   const toLatLng = ({ x, z }) => ({ lat: lat0 - z / M_LAT, lng: lng0 + x / M_LNG });
   const node = (i) => ({ x: data.nodes[2 * i] / 10, z: data.nodes[2 * i + 1] / 10 });

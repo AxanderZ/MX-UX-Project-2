@@ -11,7 +11,7 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
-import { loadData } from './route.js?v=2';
+import { loadData } from './route.js?v=3';
 
 const RED = 0xd31245;
 // Resting camera angle; main.js tweens to these after the intro.
@@ -222,6 +222,8 @@ export async function createMap({ container, canvas, labels }) {
   ];
   let drawnWay = null, wayMeshes = [];
   const nearRoute = (p) => {
+    // On campus the van may go a little farther to turn around. That isn't worth a line of its own.
+    if (Math.hypot(p.x - stopVecs[0].x, p.y - stopVecs[0].z) < 12) return true;
     for (let i = 1; i < pathPts.length; i++) {
       const a = pathPts[i - 1], b = pathPts[i], dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1;
       const f = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L));

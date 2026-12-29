@@ -7,7 +7,7 @@ const osm = JSON.parse(readFileSync(process.argv[2]));
 const file = new URL('../assets/data/', import.meta.url);
 const map = JSON.parse(readFileSync(new URL('concord.json', file)));
 const [lat0, lng0] = map.origin;
-const M_LAT = 111320, M_LNG = M_LAT * Math.cos((lat0 * Math.PI) / 180);
+const M_LAT = 110540, M_LNG = 111320 * Math.cos((lat0 * Math.PI) / 180); // the same as in assets/js/roads.js
 
 const pos = new Map();
 for (const e of osm.elements) if (e.type === 'node') pos.set(e.id, [(e.lon - lng0) * M_LNG, (lat0 - e.lat) * M_LAT]);

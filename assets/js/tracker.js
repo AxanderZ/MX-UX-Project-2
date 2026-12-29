@@ -8,7 +8,7 @@
 //   off         not sharing: paused, outside service hours, or silent for a long time
 //   demo        made-up movement, see demo.js (`estimated` and `lost` are set on it as well)
 import { watchShuttle, readAverages } from './auth.js?v=6';
-import { loadRoads } from './route.js?v=2';
+import { loadRoads } from './route.js?v=3';
 import { createRoads } from './roads.js?v=2';
 import { createTrip } from './trip.js?v=2';
 import { createAverages, timeOfWeek } from './learn.js?v=1';

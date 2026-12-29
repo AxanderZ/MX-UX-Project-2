@@ -16,7 +16,7 @@ document.documentElement.classList.add('js');
 let map = null;
 const mapEl = $('[data-map]');
 // Bump ?v= with map changes: GitHub Pages lets browsers cache files for 10 minutes.
-const mapReady = import('./map.js?v=6')
+const mapReady = import('./map.js?v=7')
   .then(async (mod) => ({
     map: await mod.createMap({ container: mapEl, canvas: $('[data-map-canvas]'), labels: $('[data-map-labels]') }),
     REST: mod.REST,

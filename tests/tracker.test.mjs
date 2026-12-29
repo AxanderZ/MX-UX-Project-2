@@ -147,6 +147,22 @@ test('the next three rides follow the van', () => {
   assert.equal(shown({ ...LIVE, mode: 'boarding', atStop: 2, nextStop: 0 }, monday(16, 0))[1], '– – Here now');
   assert.match(shown({ ...LIVE, estimated: true, nextStop: 1, secondsToNext: 240 }, monday(16, 0))[1], /^– ~4:04/);
 });
+test('the roads line up with the drawn map', () => {
+  const map = JSON.parse(readFileSync(new URL('../assets/data/concord.json', import.meta.url)));
+  const line = [];
+  for (let i = 0; i < map.route.p.length; i += 2) line.push({ x: map.route.p[i] / 10, z: map.route.p[i + 1] / 10 });
+  const off = (p) => Math.min(...line.slice(1).map((b, i) => {
+    const a = line[i], dx = b.x - a.x, dz = b.z - a.z, f = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(p.x - a.x - dx * f, p.z - a.z - dz * f);
+  }));
+  const net = createRoads(JSON.parse(readFileSync(new URL('../assets/data/roads.json', import.meta.url))));
+  for (const i of [0, 1, 2]) {
+    const start = net.place({ ...net.toLatLng(net.stops[(i + 2) % 3]), accuracy: 0 });
+    assert.ok(net.toStop(start, (i + 2) % 3) < 12, `stop ${(i + 2) % 3} is on a road`);
+    const far = net.path(start, i).filter((p) => off(p) > 3 && net.toStop(p, (i + 2) % 3) > 120);
+    assert.deepEqual(far, [], `the usual way to stop ${i} is the drawn one`);
+  }
+});
 test('waits learned from past rides move the later rides', () => {
   const waits = [300, 60, 60], van = { ...LIVE, nextStop: 1, secondsToNext: 240 };
   assert.equal(predictRides({ ...van, waits }, monday(16, 0)).rides[1].stops[0].at - predictRides(van, monday(16, 0)).rides[1].stops[0].at, 4 * 60000);
