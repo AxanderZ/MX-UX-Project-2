@@ -31,6 +31,7 @@ final class AppModel {
     static let shared = AppModel()
     let sharer: Sharer
     let location: LocationSource
+    private let reminders = Reminders()
 
     private init() {
         let http = LiveHTTP()
@@ -39,7 +40,10 @@ final class AppModel {
         location = LocationSource(sharer: sharer)
     }
 
-    func start() { location.start() }
+    func start() {
+        reminders.follow(sharer)
+        location.start()
+    }
 }
 
 #if DEBUG

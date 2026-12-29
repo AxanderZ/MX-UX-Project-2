@@ -329,3 +329,57 @@ let monday = at("2027-01-04 16:00:00")
         await r.tick(now); #expect(r.sharer.status == .signedOut)
     }
 }
+
+@Suite @MainActor struct Alerts {
+    @Test func movesAheadWhileSharing() async {
+        let r = Rig(); #expect(r.sharer.reminder == nil)
+        await r.tick(monday); #expect(r.sharer.reminder?.date == monday + 600)
+        await r.tick(monday + 300); #expect(r.sharer.reminder?.date == monday + 900)
+    }
+
+    @Test func goesOffTenMinutesAfterSharingStops() async {
+        // No signal, location turned off, or no GPS: the time stays put, once per interruption.
+        for stop: (Rig) -> Void in [{ $0.google.offline = true }, { $0.sharer.permission = .denied }, { $0.sharer.precise = false }] {
+            let r = Rig(); await r.tick(monday); stop(r)
+            for s in stride(from: 10.0, through: 600, by: 10) {
+                await r.tick(monday + s); #expect(r.sharer.reminder?.date == monday + 600)
+            }
+            await r.tick(monday + 900); #expect(r.sharer.reminder?.date == at("2027-01-05 15:55:00"))
+        }
+    }
+
+    @Test func startsOverWhenSharingWorksAgain() async {
+        let r = Rig(); await r.tick(monday); r.google.offline = true; await r.tick(monday + 400)
+        r.google.offline = false; await r.tick(monday + 480); #expect(r.sharer.reminder?.date == monday + 1080)
+    }
+
+    @Test func leavesOneForTheNextService() async {
+        let r = Rig(); await r.tick(at("2027-01-08 19:10:00")) // Friday; ten minutes later is past closing
+        #expect(r.sharer.reminder?.date == at("2027-01-09 12:40:00"))
+        await r.tick(at("2027-01-08 22:00:00")); #expect(r.sharer.reminder?.date == at("2027-01-09 12:40:00"))
+        await r.tick(at("2027-01-09 12:29:58")); #expect(r.sharer.reminder?.date == at("2027-01-09 12:40:00"))
+    }
+
+    @Test func aPauseIsRememberedForHalfAnHour() async {
+        let r = Rig(); await r.tick(monday); await r.sharer.setPaused(true, now: monday + 60)
+        await r.tick(monday + 1200); #expect(r.sharer.reminder?.date == monday + 1860 && r.sharer.reminder?.title == "Sharing is still paused")
+        await r.sharer.setPaused(false, now: monday + 1260) // no fresh GPS yet, and it may never come
+        #expect(r.sharer.reminder?.date == monday + 1800)
+        await r.tick(monday + 1270); #expect(r.sharer.reminder?.date == monday + 1920)
+    }
+
+    @Test func anErrandOutsideTheAreaIsFine() async {
+        let r = Rig(); await r.tick(monday)
+        for s in stride(from: 60.0, through: 1800, by: 60) { await r.tick(monday + s, fix(monday + s, lat: 42.36)) }
+        #expect(r.sharer.reminder?.date == monday + 2400)
+    }
+
+    @Test func noneBeforeFirstUseOrAfterSigningOut() async {
+        let new = Rig(); new.google.offline = true; await new.tick(monday); #expect(new.sharer.reminder == nil)
+        let r = Rig(); await r.tick(monday); #expect(await r.sharer.signOut()); #expect(r.sharer.reminder == nil)
+        await r.tick(monday + 10); #expect(r.sharer.reminder == nil)
+        let again = Rig(settings: Rig().settings); await again.tick(monday); #expect(again.sharer.reminder != nil)
+        let reopened = Rig(settings: again.settings); reopened.google.offline = true
+        await reopened.tick(monday + 60); #expect(reopened.sharer.reminder?.date == monday + 660)
+    }
+}

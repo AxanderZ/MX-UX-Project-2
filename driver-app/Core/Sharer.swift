@@ -35,6 +35,9 @@ final class Sharer: ObservableObject {
     /// there is no signal to remove it with.
     @Published private(set) var leftBehind = false
 
+    /// Set once this phone has shared, until someone signs it out.
+    @Published private(set) var reminder: Reminder?
+
     var fix: Fix?
     var permission: Permission = .notAsked
     var precise = true
@@ -51,6 +54,8 @@ final class Sharer: ObservableObject {
     private var lastAveragesAttempt: Date?
     private var answer: NextStop.Answer?
     private var lastFollowed: Date?
+    private var lastFine: Date?
+    private var pausedSince: Date?
 
     init(config: Config, account: Account, http: HTTP, settings: UserDefaults) {
         self.config = config
@@ -104,6 +109,8 @@ final class Sharer: ObservableObject {
         // A phone that was turned away can't have shared anything to wipe.
         guard !mustClear || lastResult == .notAllowed || !account.isSignedIn else { return false }
         account.signOut()
+        settings.set(false, forKey: "hasShared")
+        reminder = nil
         lastSent = nil
         status = .signedOut
         return true
@@ -149,7 +156,10 @@ final class Sharer: ObservableObject {
         follow(now: now)
         guard !busy else { return }
         busy = true
-        defer { busy = false }
+        defer {
+            busy = false
+            planReminder(now: now)
+        }
 
         let stop = obstacle(at: now)
         if let stop { status = stop }
@@ -171,6 +181,17 @@ final class Sharer: ObservableObject {
         // Pause or closing time may have come while a position was on its way.
         if let late = obstacle(at: now) { status = late }
         leftBehind = mustClear && obstacle(at: now) != nil
+    }
+
+    private func planReminder(now: Date) {
+        if status == .sharing, !settings.bool(forKey: "hasShared") { settings.set(true, forKey: "hasShared") }
+        switch status {
+        case .sharing, .outsideArea, .offHours, .paused: lastFine = now
+        default: if lastFine == nil { lastFine = now } // the app just opened
+        }
+        pausedSince = status == .paused ? pausedSince ?? now : nil
+        let next = settings.bool(forKey: "hasShared") ? Reminder(paused: status == .paused, since: pausedSince ?? lastFine ?? now, now: now) : nil
+        if next != reminder { reminder = next }
     }
 
     private func share(_ fix: Fix, now: Date) async {

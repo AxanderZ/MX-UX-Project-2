@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- What this page may load and talk to. Anything else, such as a script someone slipped in, is
+       blocked by the browser. A new outside service has to be added here first. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com/firebasejs/ https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com; frame-src https://striperide-4f9b4.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>StripeRide | Middlesex town shuttle</title>
   <meta name="description" content="Track the Middlesex School town shuttle live, and check its stops and times.">
   <meta name="theme-color" content="#000000">
@@ -18,32 +21,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/styles.css?v=10">
+  <link rel="stylesheet" href="assets/css/styles.css?v=11">
 
-  <!-- Home-screen app on iPhone: if iOS reports a viewport shorter than the screen,
-       fill the screen instead of leaving a gap under the tab bar (see styles.css). -->
-  <script>
-    (function () {
-      if (navigator.standalone !== true) return;
-      var root = document.documentElement;
-      function fit() {
-        var portrait = innerHeight >= innerWidth;
-        var a = screen.width, b = screen.height;
-        var sw = portrait ? Math.min(a, b) : Math.max(a, b);
-        var sh = portrait ? Math.max(a, b) : Math.min(a, b);
-        // Only when the app is full screen (not an iPad window) and the gap is a sliver.
-        var gap = sh - innerHeight;
-        root.classList.toggle('fit-screen', Math.abs(innerWidth - sw) < 2 && gap > 0 && gap < 120);
-        root.style.setProperty('--app-h', sh + 'px');
-      }
-      fit();
-      addEventListener('resize', fit);
-    })();
-  </script>
+  <script src="assets/js/boot.js?v=1"></script>
   <script src="assets/vendor/gsap.min.js" defer></script>
-  <script type="module" src="assets/js/gate.js?v=7"></script>
-  <!-- Installable app: the service worker only adds an offline fallback. -->
-  <script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js'); });</script>
+  <script type="module" src="assets/js/gate.js?v=8"></script>
 </head>
 <body class="app">
   <!-- Login page: the only thing on screen until a Middlesex account signs in (gate.js). -->
@@ -101,6 +83,7 @@
   </header>
 
   <main class="stage">
+    <h1 class="sr-only">StripeRide live shuttle map</h1>
     <div class="map" data-map>
       <canvas class="map-canvas" data-map-canvas aria-hidden="true"></canvas>
       <div class="map-labels" data-map-labels aria-hidden="true"></div>
@@ -198,6 +181,7 @@
           <div class="hours-row" data-day="sat"><dt>Saturday</dt><dd>12:30 – 7:15 pm</dd></div>
           <div class="hours-row" data-day="sun"><dt>Sunday</dt><dd>12:30 – 7:15 pm</dd></div>
         </dl>
+        <p class="panel-note" data-zone hidden>All times are Concord time, not your device’s.</p>
         <p class="panel-note">The van runs when students need it, so ride times are predictions. They change as it drives, and later rides are less certain.</p>
       </section>
     </div>

@@ -34,7 +34,6 @@ test('a sign-in stops working after 30 days', async () => {
   await assertFails(getDoc(at(mx(30.1))));
   await assertFails(getDoc(at(mx(400))));
   await assertFails(getDoc(at(as('s1', 'student@mxschool.edu', true, 'never'))));
-  await assertFails(getDocs(collection(mx(31), 'pickups')));
 });
 test('the phone keeps sharing long after it signed in', () =>
   assertSucceeds(setDoc(at(as('van', 'shuttle@example.com', false, ago(400))), van())));
@@ -80,10 +79,14 @@ test('averages: students read them, only the phone writes them', async () => {
   for (const b of [{ ...good, lat: 42 }, { ...good, model: 5 }, { ...good, model: 'x'.repeat(60001) }, { model: '{}' }]) await assertFails(setDoc(a(phone()), b));
   await assertFails(deleteDoc(a(phone())));
 });
-test('pickup rules still work', async () => {
+test('pickup sign-ups are closed, and so is everything else', async () => {
   const p = { uid: 's1', name: 'Sam', email: 'student@mxschool.edu', stop: 'stop1', date: '2027-01-04', time: '15:52', createdAt: serverTimestamp() };
-  await assertSucceeds(setDoc(doc(student(), 'pickups/a'), p));
-  await assertFails(setDoc(doc(student(), 'pickups/b'), { ...p, uid: 'other' }));
-  await assertFails(deleteDoc(doc(as('s2', 'other@mxschool.edu'), 'pickups/a')));
-  await assertFails(getDocs(collection(phone(), 'pickups')));
+  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'pickups/a'), p); });
+  for (const db of [student(), phone(), env.unauthenticatedContext().firestore()]) {
+    await assertFails(setDoc(doc(db, 'pickups/b'), p));
+    await assertFails(getDoc(doc(db, 'pickups/a')));
+    await assertFails(getDocs(collection(db, 'pickups')));
+    await assertFails(deleteDoc(doc(db, 'pickups/a')));
+    await assertFails(setDoc(doc(db, 'other/x'), { a: 1 }));
+  }
 });

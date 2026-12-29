@@ -5,7 +5,7 @@
 // private (the van's real location) must live in Firestore behind firestore.rules, never
 // in this repo or in an API the page can call without a signed-in user.
 
-import { onUser, signIn, isDemo, isLoaded } from './auth.js?v=6';
+import { onUser, signIn, isDemo, isLoaded } from './auth.js?v=7';
 
 const gate = document.querySelector('[data-gate]');
 const button = gate.querySelector('[data-gate-signin]');
@@ -31,7 +31,7 @@ async function open() {
   opened = true;
   document.body.append(document.querySelector('[data-app]').content.cloneNode(true));
   try {
-    await Promise.all([import('./main.js?v=14'), import('./account.js?v=7')]);
+    await Promise.all([import('./main.js?v=15'), import('./account.js?v=8')]);
   } catch (err) {
     console.warn('App unavailable', err);
     ask('StripeRide didn’t finish loading. Reload the page to try again.');
@@ -56,7 +56,11 @@ button.addEventListener('click', async () => {
   button.disabled = false;
 });
 
-if (isDemo) {
+if (window.top !== window.self) {
+  // Inside another site's page, which could lay its own buttons over ours.
+  ask('Open StripeRide in its own tab to sign in.');
+  button.hidden = true;
+} else if (isDemo) {
   // No Firebase config means nobody can be verified, so nobody gets in.
   ask('Sign-in isn’t set up yet.');
   button.hidden = true;

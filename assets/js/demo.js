@@ -12,7 +12,7 @@
 // the van leaves Curtis Center (add `&speed=5` to hurry it along, `&offset=3` to skip 3 minutes):
 //   ?demo=skip1    drives past Stop 1       ?demo=signal   loses signal on Lowell Road
 //   ?demo=skip2    heads home after Stop 1  ?demo=detour   takes other roads both ways
-import { SCHEDULE, dayKey, LOOP_MIN, simNow } from './schedule.js?v=3';
+import { SCHEDULE, dayKey, minutesOf, LOOP_MIN, simNow } from './schedule.js?v=4';
 import { createDrive } from './drive.js?v=3';
 import { createTrip } from './trip.js?v=3';
 
@@ -40,8 +40,8 @@ export function startDemo(data, send, plan = params.get('demo')) {
   const clock = () => simNow().getTime();
   const seconds = (ms) => {
     if (special) return (ms - begin) / 1000;
-    const d = new Date(ms), { open } = SCHEDULE[dayKey(d)];
-    return (d.getHours() * 60 + d.getMinutes() - open[0] * 60 - open[1]) * 60 + d.getSeconds() + d.getMilliseconds() / 1000;
+    const { open } = SCHEDULE[dayKey(ms)];
+    return (minutesOf(ms) - open[0] * 60 - open[1]) * 60;
   };
   const loop = Math.max(LOOP_MIN * 60, Math.ceil(drive.length / 60) * 60);
   // Real GPS is a few meters off, so this is too.

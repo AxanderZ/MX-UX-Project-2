@@ -128,12 +128,17 @@ export async function signOut() {
    One document, shuttle/current, written only by the shuttle's phone (see driver-app/):
    { active, lat, lng, speed, heading, accuracy, recordedAt, updatedAt }. */
 
-/** Calls cb({ exists, data }) now and on every change. `data.updatedAt` is in milliseconds. */
+/**
+ * Calls cb({ exists, data }) now and on every change. `data.updatedAt` is in milliseconds.
+ * Returns a function that stops it.
+ */
 export function watchShuttle(cb) {
-  if (isDemo) { cb({ exists: false }); return; }
+  if (isDemo) { cb({ exists: false }); return () => {}; }
+  let stopped = false, stop = null;
   ready.then(() => {
+    if (stopped || !fb) return;
     const { fs, db } = fb;
-    fs.onSnapshot(fs.doc(db, 'shuttle', 'current'), (snap) => {
+    stop = fs.onSnapshot(fs.doc(db, 'shuttle', 'current'), (snap) => {
       // Offline, Firestore answers "nothing here" from an empty cache. That isn't an answer.
       if (!snap.exists()) { if (!snap.metadata.fromCache) cb({ exists: false }); return; }
       const d = snap.data();
@@ -144,6 +149,7 @@ export function watchShuttle(cb) {
       cb({ exists: false });
     });
   });
+  return () => { stopped = true; stop?.(); };
 }
 
 /** What the shuttle's phone has learned from past rides (see learn.js), or null. */

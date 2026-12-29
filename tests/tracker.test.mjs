@@ -108,7 +108,7 @@ test('a saved ride that is damaged or old is ignored, and holds no position', ()
 });
 test('the demo knows the next stop whenever the page is opened', async (t) => {
   const { startDemo } = await import('../assets/js/demo.js');
-  const drive = createDrive(data, RIDES[0]), open = new Date(2027, 0, 4, 15, 45).getTime();
+  const drive = createDrive(data, RIDES[0]), open = Date.UTC(2027, 0, 4, 20, 45); // 3:45 pm in Concord
   const loop = Math.ceil(drive.length / 60) * 60;
   for (let s = 45; s < drive.length; s += 25) {
     t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: open + (loop + s) * 1000 });
@@ -195,8 +195,10 @@ test('age is right even when the visitor’s clock is wrong', () => {
 });
 
 const { predictRides, rideTime } = await import('../assets/js/rides.js');
-const { formatClock } = await import('../assets/js/schedule.js');
-const monday = (h, m) => new Date(2027, 0, 4, h, m);
+const { formatClock, setDaysOff, hoursOn, nextOpening, dayName, elsewhere, dateKey } = await import(readFileSync(new URL('../assets/js/rides.js', import.meta.url), 'utf8').match(/schedule\.js\?v=\d+/)[0].replace(/^/, '../assets/js/')); // the very copy rides.js uses
+// January days in Concord (UTC-5), whatever clock this computer has.
+const jan = (day, h, m) => new Date(Date.UTC(2027, 0, day, h + 5, m));
+const monday = (h, m) => jan(4, h, m);
 const shown = (van, now) => {
   const { when, rides } = predictRides(van, now);
   return [when, ...rides.map((r) => r.stops.map((x) => rideTime(x, now, formatClock).replace(' pm', '')).join(' '))];
@@ -245,5 +247,47 @@ test('no ride is promised past closing, or when the van can’t be seen', () => 
   assert.deepEqual(shown({ kind: 'off' }, monday(16, 0)), ['unknown']);
   assert.deepEqual(shown({ ...LIVE, lost: true, nextStop: 1, secondsToNext: 1 }, monday(16, 0)), ['unknown']);
   assert.match(shown({ kind: 'off' }, monday(9, 0)).join('|'), /^today\|~3:45 /);
-  assert.match(shown({ kind: 'off' }, new Date(2027, 0, 8, 20, 0)).join('|'), /^tomorrow\|~12:30 /);
+  assert.match(shown({ kind: 'off' }, jan(8, 20, 0)).join('|'), /^tomorrow\|~12:30 /);
+});
+test('service hours are Concord’s, also when its clocks change', () => {
+  const hours = (iso, days) => { const h = hoursOn(new Date(iso), days); return [new Date(h.open).toISOString().slice(0, 16), new Date(h.close).toISOString().slice(0, 16)].join(' '); };
+  assert.equal(hours('2027-01-04T17:00Z'), '2027-01-04T20:45 2027-01-05T00:15');
+  assert.equal(hours('2027-07-05T17:00Z'), '2027-07-05T19:45 2027-07-05T23:15');
+  assert.equal(hours('2027-01-05T03:00Z'), '2027-01-04T20:45 2027-01-05T00:15', 'still Monday evening in Concord');
+  assert.equal(hours('2027-03-13T17:00Z', 1), '2027-03-14T16:30 2027-03-14T23:15', 'the clocks go forward');
+  assert.equal(hours('2027-11-06T17:00Z', 1), '2027-11-07T17:30 2027-11-08T00:15', 'the clocks go back');
+  assert.equal(formatClock(monday(15, 45)), '3:45 pm');
+  assert.equal(formatClock(monday(0, 5)), '12:05 am');
+  assert.equal(elsewhere(monday(12, 0)), monday(12, 0).getTimezoneOffset() !== 300);
+});
+test('days off: no rides are promised until the shuttle is back', () => {
+  const off = { kind: 'off' };
+  try {
+    setDaysOff([{ from: '2027-01-04', to: '2027-01-05', name: 'Break' }, { from: '2027-01-08' }]);
+    assert.equal(hoursOn(monday(16, 0)).off.name, 'Break');
+    let { when, rides } = predictRides(off, monday(16, 0)); // in service hours, but nothing runs
+    assert.deepEqual([when, dateKey(rides[0].stops[0].at), dayName(rides[0].stops[0].at, monday(16, 0))], ['later', '2027-01-06', 'Wednesday']);
+    assert.equal(predictRides(off, jan(5, 9, 0)).when, 'tomorrow');
+    assert.equal(predictRides(off, jan(6, 9, 0)).when, 'today');
+    assert.equal(dateKey(nextOpening(jan(7, 20, 0)).open), '2027-01-09', 'one day off, with no end date');
+    setDaysOff([{ from: '2027-01-04', to: '2027-01-31', name: 'Break' }]);
+    ({ when, rides } = predictRides(off, monday(16, 0)));
+    assert.equal(dayName(rides[0].stops[0].at, monday(16, 0)), 'February 1');
+    setDaysOff([{ from: '2027-01-01', to: '2028-01-01' }]);
+    assert.deepEqual(predictRides(off, monday(16, 0)), { when: 'none', rides: [] });
+  } finally { setDaysOff([]); }
+});
+test('a typing mistake in the days off can’t hide the other days, or the shuttle', (t) => {
+  t.mock.method(console, 'warn', () => {});
+  try {
+    for (const bad of [null, 'x', {}, [null], [{ from: '1/4/2027' }], [{ from: '2027-02-30' }], [{ from: '2027-01-05', to: '2027-01-04' }], [{ to: '2027-01-04' }]]) {
+      setDaysOff(bad);
+      assert.equal(hoursOn(monday(16, 0)).off, null, JSON.stringify(bad));
+    }
+    setDaysOff([{ from: 'Monday' }, { from: '2027-01-04', name: 7 }]);
+    assert.equal(hoursOn(monday(16, 0)).off.name, '');
+  } finally { setDaysOff([]); }
+  setDaysOff(JSON.parse(readFileSync(new URL('../assets/data/days-off.json', import.meta.url))));
+  assert.equal(console.warn.mock.callCount(), 6, 'the real file has no mistakes');
+  setDaysOff([]);
 });

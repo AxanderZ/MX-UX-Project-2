@@ -7,6 +7,7 @@ The iPhone app for the shuttle's phone. It sends the van's position to Firebase 
 - Sends the position every 10 seconds, also while the phone is locked or another app is open.
 - Shares only during service hours, only near the route, and only while not paused. Otherwise it removes the last position.
 - Keeps one position, never a history.
+- Notifies the driver if the van has been off the map for 10 minutes during service, or if sharing has been paused for 30.
 - Uses the shuttle's own account. The password is typed once and not stored.
 
 Swiping the app closed stops sharing until someone opens it again. After restarting the phone, open the app once.
@@ -25,7 +26,8 @@ To retire a phone, delete its document in `drivers`.
 
 1. Install the app and sign in with the shuttle account.
 2. Tap Continue, then allow location. In Settings → StripeRide Driver → Location, choose **Always** and keep **Precise Location** on.
-3. Keep the phone charging in the van.
+3. When the van first shares, the phone asks about notifications. Allow them, or the driver won't hear when sharing stops.
+4. Keep the phone charging in the van.
 
 ## Build
 

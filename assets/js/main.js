@@ -1,6 +1,6 @@
-import { STOPS, SCHEDULE, dayKey, formatClock } from './schedule.js?v=3';
-import { predictRides, rideAt, rideTime } from './rides.js?v=3';
-import { getVan, trackerReady } from './tracker.js?v=6';
+import { STOPS, dayKey, dayName, hoursOn, elsewhere, loadDaysOff, formatClock } from './schedule.js?v=4';
+import { predictRides, rideAt, rideTime } from './rides.js?v=4';
+import { getVan, trackerReady } from './tracker.js?v=7';
 
 const { gsap } = window;
 const $ = (s, root = document) => root.querySelector(s);
@@ -131,12 +131,8 @@ function rollText(el, value, animate = true) {
     { yPercent: 0, opacity: 1, filter: 'blur(0px)', duration: 0.7, ease: 'expo.out', clearProps: 'filter' });
 }
 
-const inService = (now) => {
-  const { open, close } = SCHEDULE[dayKey(now)];
-  const m = now.getHours() * 60 + now.getMinutes();
-  return m >= open[0] * 60 + open[1] && m < close[0] * 60 + close[1];
-};
-const closing = (now) => new Date(2000, 0, 1, ...SCHEDULE[dayKey(now)].close);
+const capital = (s) => s[0].toUpperCase() + s.slice(1);
+const onDay = (day) => (day === 'today' || day === 'tomorrow' ? day : `on ${day}`);
 const ago = (sec) => {
   if (sec < 60) return `${Math.max(10, Math.floor(sec / 10) * 10)} sec ago`;
   return `${Math.floor(sec / 60)} min ago`;
@@ -153,10 +149,12 @@ function describe(s) {
     };
   }
   if (s.kind === 'off' || !s.mode) {
-    if (inService(now)) return { label: 'The van isn’t sharing its location', stop: 'No live time', num: '–', unit: '', time: `Service until ${formatClock(closing(now))}` };
-    const { when, rides } = predictRides(s, now);
-    const [num, unit] = formatClock(new Date(rides[0].stops[0].at)).split(' ');
-    return { label: 'Not running right now', stop: 'First ride', num: `~${num}`, unit, time: when === 'today' ? 'From Curtis Center' : 'Tomorrow, Curtis Center' };
+    const { when, rides } = predictRides(s, now), { off, close } = hoursOn(now);
+    if (when === 'unknown') return { label: 'The van isn’t sharing its location', stop: 'No live time', num: '–', unit: '', time: `Service until ${formatClock(close)}` };
+    const label = off ? 'No shuttle today' : 'Not running right now';
+    if (!rides.length) return { label, stop: 'No rides planned', num: '–', unit: '', time: '' };
+    const at = rides[0].stops[0].at, [num, unit] = formatClock(at).split(' ');
+    return { label, stop: 'First ride', num: `~${num}`, unit, time: when === 'today' ? 'From Curtis Center' : `${capital(dayName(at, now))}, Curtis Center` };
   }
   const last = `Last signal ${ago(s.silent)}`;
   if (s.mode === 'boarding') {
@@ -226,7 +224,7 @@ function renderStops() {
     const n = rides.map((r) => r.stops[i]).find((x) => x.state !== 'passed');
     const wait = n ? Math.max(0, Math.floor((rideAt(n, now) - now) / 60000)) : 0;
     $('[data-stop-next]', row).textContent = n ? rideTime(n, now, formatClock) : '–';
-    $('[data-stop-in]', row).textContent = !n ? 'No live time' : when === 'tomorrow' ? 'Tomorrow' : when === 'today' ? 'First ride'
+    $('[data-stop-in]', row).textContent = !n ? 'No live time' : when === 'today' ? 'First ride' : when !== 'live' ? capital(dayName(n.at, now))
       : n.state === 'here' ? 'Boarding' : wait < 1 ? 'Arriving' : `in ${n.state === 'about' ? 'about ' : ''}${wait} min`;
     const isHere = here === i;
     const isNext = s.mode === 'driving' && !s.lost && s.nextStop === i;
@@ -237,26 +235,26 @@ function renderStops() {
 }
 
 /* ---------- Times panel ---------- */
-const clock = (mins) => formatClock(new Date(2000, 0, 1, Math.floor(mins / 60), mins % 60));
 function renderTimes() {
   const now = new Date();
-  const key = dayKey(now);
-  $$('[data-day]').forEach((row) => row.classList.toggle('is-today', row.dataset.day === key));
-  const { open, close } = SCHEDULE[key];
-  const mins = now.getHours() * 60 + now.getMinutes();
-  const o = open[0] * 60 + open[1], c = close[0] * 60 + close[1];
-  const running = mins >= o && mins < c;
+  const key = dayKey(now), { open, close, off } = hoursOn(now);
+  $$('[data-day]').forEach((row) => row.classList.toggle('is-today', !off && row.dataset.day === key));
+  $('[data-zone]').hidden = !elsewhere(now);
+  const running = !off && now >= open && now < close;
   const status = $('[data-times-status]');
-  status.textContent = running ? `Running now until ${clock(c)}.` : mins < o ? `Starts today at ${clock(o)}.` : 'Done for today.';
   status.classList.toggle('is-running', running);
 
   // The rides, worked out from where the van is.
   const { when, rides } = predictRides(state, now);
+  const soon = ['today', 'tomorrow', 'later'].includes(when) ? onDay(dayName(rides[0].stops[0].at, now)) : '';
+  status.textContent = running ? `Running now until ${formatClock(close)}.`
+    : off ? `No shuttle today${off.name ? `: ${off.name}` : ''}.${soon ? ` Back ${soon}.` : ''}`
+      : now < open ? `Starts today at ${formatClock(open)}.` : 'Done for today.';
   if (state.kind === 'demo') {
     status.textContent = 'Demo van, so these times are made up.';
     status.classList.remove('is-running');
   }
-  $('[data-runs-title]').textContent = when === 'today' ? 'First rides today' : when === 'tomorrow' ? 'First rides tomorrow'
+  $('[data-runs-title]').textContent = soon ? `First rides ${soon}`
     : rides.length === 1 ? 'Last ride today' : rides.length === 2 ? 'Last 2 rides today' : 'Next 3 rides';
   $('[data-runs-table]').hidden = !rides.length;
   $('[data-runs-none]').hidden = !!rides.length;
@@ -275,6 +273,8 @@ function renderTimes() {
 
 renderState();
 gsap.ticker.add(renderState);
+loadDaysOff();
+setInterval(() => { if (!document.hidden) loadDaysOff(); }, 10 * 60000);
 show(location.hash.slice(1) || 'live', { animate: false });
 new ResizeObserver(() => syncInsets(false)).observe($('[data-panel="live"]'));
 window.addEventListener('resize', () => syncInsets(false));

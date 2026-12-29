@@ -50,6 +50,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 :focus-visible { outline: 2px solid var(--white); outline-offset: 3px; border-radius: 6px; }
 .panel :focus-visible { outline-color: var(--black); }
 
+/* Read aloud by screen readers, not shown. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip {
   position: fixed; top: 12px; left: 12px; z-index: 100;
   padding: 10px 16px; border-radius: 999px; background: var(--white); color: var(--black);
@@ -267,9 +269,10 @@ body[data-van='demo'] .live-dot { background: var(--black); }
 }
 .map-credit {
   position: absolute; z-index: 3; right: var(--gutter); top: calc(var(--header-h) + env(safe-area-inset-top) + 4px);
-  font-size: 11px; color: rgba(255, 255, 255, 0.4);
+  margin: -5px 0; padding: 5px 0; /* easier to tap */
+  font-size: 11px; color: rgba(255, 255, 255, 0.6);
 }
-.map-credit:hover { color: rgba(255, 255, 255, 0.8); }
+.map-credit:hover { color: rgba(255, 255, 255, 0.9); }
 
 /* ---------- Panels: bottom sheets on phones ---------- */
 .panels { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
