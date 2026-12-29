@@ -148,5 +148,5 @@ export function createVan(roads) {
     };
   }
 
-  return { receive, reset, at };
+  return { legs, receive, reset, at };
 }

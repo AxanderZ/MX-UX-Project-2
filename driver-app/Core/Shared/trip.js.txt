@@ -90,5 +90,5 @@ export function createTrip(roads) {
     return others[closer.findIndex((c) => c >= most - 10)];
   }
 
-  return { update };
+  return { update, get place() { return place; } };
 }

@@ -46,7 +46,8 @@ final class Sharer: ObservableObject {
     private var lastAttempt: Date?
     private var lastResult: WriteResult = .saved
     private var busy = false
-    private lazy var nextStop = NextStop()
+    private lazy var nextStop = NextStop(averages: averages)
+    private var lastAveragesAttempt: Date?
     private var answer: NextStop.Answer?
     private var lastFollowed: Date?
 
@@ -63,6 +64,16 @@ final class Sharer: ObservableObject {
     private var mustClear: Bool {
         get { settings.bool(forKey: "mustClear") }
         set { settings.set(newValue, forKey: "mustClear") }
+    }
+
+    /// What past rides have taught, kept on the phone and copied to the database.
+    private var averages: String? {
+        get { settings.string(forKey: "averages") }
+        set { settings.set(newValue, forKey: "averages") }
+    }
+    private var averagesToSend: Bool {
+        get { settings.bool(forKey: "averagesToSend") }
+        set { settings.set(newValue, forKey: "averagesToSend") }
     }
 
     func setPaused(_ on: Bool, now: Date = Date()) async {
@@ -121,6 +132,10 @@ final class Sharer: ObservableObject {
         if let lastFollowed, fix.time >= lastFollowed, fix.time.timeIntervalSince(lastFollowed) < 2 { return }
         lastFollowed = fix.time
         answer = nextStop?.update(fix)
+        if let nextStop, nextStop.hasNews, let text = nextStop.averages() {
+            averages = text
+            averagesToSend = true
+        }
     }
 
     func tick(now: Date = Date()) async {
@@ -138,6 +153,7 @@ final class Sharer: ObservableObject {
             guard due, let fix else { return }
             lastAttempt = now
             await share(fix, now: now)
+            if status == .sharing { await shareAverages(now: now) }
         } else if mustClear, account.isSignedIn, config.isComplete, due {
             // A short GPS dropout, such as a parking garage, isn't a reason to wipe:
             // the website hides positions that stop being updated.
@@ -160,12 +176,32 @@ final class Sharer: ObservableObject {
             status = (error as? AccountError) == .signedOut ? .signedOut : .noConnection
             return
         }
+        if lastResult == .saved || lastResult == .failed { nextStop?.signal(lastResult == .saved, at: fix.time) }
         switch lastResult {
         case .saved: lastSent = now; status = .sharing
         case .notAllowed: status = .notAllowed
         case .tokenRejected: account.expireToken(); status = .noConnection
         case .failed: status = .noConnection
         }
+    }
+
+    /// Copies the averages to the database, a few times a day. Trouble here never stops the position.
+    private func shareAverages(now: Date) async {
+        let firstTime = !settings.bool(forKey: "averagesChecked")
+        guard firstTime || averagesToSend else { return }
+        if let last = lastAveragesAttempt, now >= last, now.timeIntervalSince(last) < 900 { return }
+        lastAveragesAttempt = now
+        guard let token = try? await account.token(now: now) else { return }
+        if firstTime {
+            // A new phone carries on from what the last one learned, instead of replacing it.
+            guard let answer = await database.averages(token: token) else { return }
+            // Even if it has seen a ride or two by now: weeks of rides are worth more.
+            if let text = answer { averages = text; averagesToSend = false; nextStop?.relearn(from: text) }
+            settings.set(true, forKey: "averagesChecked")
+        }
+        guard averagesToSend, let text = averages else { return }
+        averagesToSend = false // anything learned while this is on its way sets it again
+        if await database.share(averages: text, token: token) != .saved { averagesToSend = true }
     }
 
     private func clear(now: Date = Date()) async {

@@ -13,8 +13,8 @@
 //   ?demo=skip1    drives past Stop 1       ?demo=signal   loses signal on Lowell Road
 //   ?demo=skip2    heads home after Stop 1  ?demo=detour   takes other roads both ways
 import { SCHEDULE, dayKey, LOOP_MIN, simNow } from './schedule.js?v=3';
-import { createDrive } from './drive.js?v=1';
-import { createTrip } from './trip.js?v=1';
+import { createDrive } from './drive.js?v=2';
+import { createTrip } from './trip.js?v=2';
 
 export const DEMO = true;
 

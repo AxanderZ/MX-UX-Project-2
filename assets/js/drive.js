@@ -1,16 +1,17 @@
 // A pretend van on the real road network, for the demo and the tests. It drives between stops
 // and through detours, waits at stops and red lights, and reports positions the way a phone does.
-import { createRoads } from './roads.js?v=1';
+import { createRoads } from './roads.js?v=2';
 
 /**
  * `data` is roads.json. `plan` lists where to go: { stop: 0..2, wait: seconds } to serve a stop,
  * or { via: [lat, lng] } to pass through somewhere on the way.
+ * `averages` changes how fast each road really is, for testing the learning.
  * Returns { length: seconds, at(s) } with the van's true place and next stop.
  */
-export function createDrive(data, plan, { pace = 1, light = () => 0, start = 0 } = {}) {
-  const plain = createRoads(data);
+export function createDrive(data, plan, { pace = 1, light = () => 0, start = 0, averages = null } = {}) {
+  const plain = createRoads(data, averages);
   const vias = plan.filter((p) => p.via).map((p) => plain.toLocal(...p.via));
-  const roads = createRoads({ ...data, stops: [...data.stops, ...vias.map((p) => [p.x * 10, p.z * 10])] });
+  const roads = createRoads({ ...data, stops: [...data.stops, ...vias.map((p) => [p.x * 10, p.z * 10])] }, averages);
   const moves = []; // { t0, t1, a, b, next, at }
   let t = 0, here = null, v = 3;
   const targets = plan.map((p) => (p.via ? v++ : p.stop));

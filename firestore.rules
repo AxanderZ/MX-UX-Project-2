@@ -45,6 +45,16 @@ service cloud.firestore {
       allow create, update: if isDriver() && validPosition(request.resource.data);
     }
 
+    // What the phone has learned from past rides: running averages of drive times and waits,
+    // with no dates or places the van was. See assets/js/learn.js.
+    match /shuttle/averages {
+      allow get: if signedIn() || isDriver();
+      allow create, update: if isDriver()
+        && request.resource.data.keys().hasOnly(['model', 'updatedAt'])
+        && request.resource.data.model is string && request.resource.data.model.size() <= 60000
+        && request.resource.data.updatedAt == request.time;
+    }
+
     match /pickups/{id} {
       // Signed-in students can see the day's list, like the pad on the shuttle.
       allow read: if signedIn();

@@ -16,12 +16,20 @@ const OFF_ROAD_SPEED = 5;    // m/s in a straight line, where the map has no roa
 
 const angleBetween = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
 
-export function createRoads(data) {
+/** `averages` (see learn.js) corrects the usual speeds with what real rides have shown. */
+export function createRoads(data, averages = null) {
   const [lat0, lng0] = data.origin;
   const M_LAT = 111320, M_LNG = 111320 * Math.cos((lat0 * Math.PI) / 180);
   const toLocal = (lat, lng) => ({ x: (lng - lng0) * M_LNG, z: (lat0 - lat) * M_LAT });
   const toLatLng = ({ x, z }) => ({ lat: lat0 - z / M_LAT, lng: lng0 + x / M_LNG });
   const node = (i) => ({ x: data.nodes[2 * i] / 10, z: data.nodes[2 * i + 1] / 10 });
+
+  // Learning works in stretches: a road, in one direction, about a kilometer at a time.
+  const [townX, townZ] = data.stops[1].map((v) => v / 10);
+  const stretchOf = (name, p) => {
+    const away = (q) => Math.hypot(q.x - townX, q.z - townZ), a = away(p[0]), b = away(p[p.length - 1]);
+    return `${name || 'Unnamed'}|${b < a ? 'to town' : 'from town'}|${Math.floor((a + b) / 2000)}`;
+  };
 
   // Lane 2i runs along edge i as drawn, lane 2i+1 the other way. One-way streets have only the first.
   const lanes = [];
@@ -36,7 +44,8 @@ export function createRoads(data) {
       for (let k = 1; k < p.length; k++) len.push(len[k - 1] + Math.hypot(p[k].x - p[k - 1].x, p[k].z - p[k - 1].z));
       const heading = (k) => ((Math.atan2(p[k + 1].x - p[k].x, p[k].z - p[k + 1].z) * 180) / Math.PI + 360) % 360;
       const length = Math.max(0.1, len[len.length - 1]);
-      lanes[id] = { id, from, to, pts: p, len, length, pace: 1 / (mph * M_PER_S), weak: !!(flags & 4), service: !!(flags & 2), name: data.names[name], first: heading(0), last: heading(p.length - 2), heading,
+      const stretch = stretchOf(data.names[name], p);
+      lanes[id] = { id, from, to, pts: p, len, length, stretch, pace: (averages ? averages.factor(stretch) : 1) / (mph * M_PER_S), weak: !!(flags & 4) || !!averages?.weak(stretch), service: !!(flags & 2), name: data.names[name], first: heading(0), last: heading(p.length - 2), heading,
         x0: Math.min(...p.map((q) => q.x)), x1: Math.max(...p.map((q) => q.x)), z0: Math.min(...p.map((q) => q.z)), z1: Math.max(...p.map((q) => q.z)) };
       leaving[from].push(id);
       entering[to].push(id);
@@ -232,8 +241,29 @@ export function createRoads(data) {
     return out;
   }
 
+  /** Seconds the drive between two nearby places usually takes, or null if one doesn't lead to the other. */
+  function between(a, b) {
+    if (a.lane === undefined || b.lane === undefined) return null;
+    if (a.lane === b.lane) return b.s - a.s > -40 ? (b.s - a.s) * lanes[a.lane].pace : null;
+    const first = lanes[a.lane], left = first.length - a.s;
+    const seen = new Map([[a.lane, left * first.pace]]), todo = [[a.lane, left]];
+    let best = null;
+    while (todo.length) {
+      const [id, m] = todo.shift(), t = seen.get(id);
+      for (const n of leaving[lanes[id].to]) {
+        if (n === (id ^ 1)) continue;
+        const start = t + turn(lanes[id], lanes[n]);
+        if (n === b.lane) { const end = start + b.s * lanes[n].pace; if (best === null || end < best) best = end; continue; }
+        const end = start + lanes[n].length * lanes[n].pace;
+        if (m + lanes[n].length < 400 && end < (seen.get(n) ?? Infinity)) { seen.set(n, end); todo.push([n, m + lanes[n].length]); }
+      }
+    }
+    return best;
+  }
+  const stretch = (p) => (p.lane === undefined ? '' : lanes[p.lane].stretch);
+
   // Whether the phone tends to lose signal around `p`.
   const weakAt = (p) => lanes.some((l) => l && l.weak && onLane(l, p).error < 40);
   const toStop = (p, i) => Math.hypot(p.x - stops[i].x, p.z - stops[i].z);
-  return { toLocal, toLatLng, place, time, facing, path, toStop, weakAt, stops: stops.map(({ x, z }) => ({ x, z })), nameOf: (p) => (p.lane === undefined ? '' : lanes[p.lane].name) };
+  return { toLocal, toLatLng, place, time, facing, path, between, stretch, toStop, weakAt, stops: stops.map(({ x, z }) => ({ x, z })), nameOf: (p) => (p.lane === undefined ? '' : lanes[p.lane].name) };
 }

@@ -12,6 +12,10 @@ final class FakeGoogle: HTTP, @unchecked Sendable {
     var authStatus = 200
     var authError = ""
     var offline = false
+    var averages: String?
+    var averagesStatus = 404
+    var averagesWrites = 0
+    var refuseAverages = false
     var duringAuth: (() async -> Void)?
 
     func send(_ r: URLRequest) async throws -> (Data, Int) {
@@ -19,7 +23,18 @@ final class FakeGoogle: HTTP, @unchecked Sendable {
         if offline { throw URLError(.notConnectedToInternet) }
         let host = r.url!.host!
         if host.hasPrefix("firestore") {
-            let body = try JSONSerialization.jsonObject(with: r.httpBody!) as! [String: Any]
+            guard let sent = r.httpBody else { // reading the averages
+                if averagesStatus != 200 { return (Data(), averagesStatus) }
+                return (try JSONSerialization.data(withJSONObject: ["fields": ["model": ["stringValue": averages!]]]), 200)
+            }
+            let body = try JSONSerialization.jsonObject(with: sent) as! [String: Any]
+            let write = (body["writes"] as! [[String: Any]])[0]["update"] as! [String: Any]
+            if (write["name"] as! String).hasSuffix("/averages") {
+                if refuseAverages { return (Data(), 403) }
+                averages = ((write["fields"] as! [String: Any])["model"] as! [String: String])["stringValue"]
+                averagesWrites += 1
+                return (Data(), 200)
+            }
             if writeStatus == 200 { writes.append((body["writes"] as! [[String: Any]])[0]) }
             return (Data(), writeStatus)
         }
@@ -91,7 +106,7 @@ let monday = at("2027-01-04 16:00:00")
 
     @Test func requestIsWhatFirestoreExpects() async {
         let r = Rig(); await r.tick(monday)
-        let req = r.google.requests.last!
+        let req = r.google.requests.last { $0.httpBody != nil }!
         #expect(req.url!.absoluteString == "https://firestore.googleapis.com/v1/projects/p/databases/(default)/documents:commit")
         #expect(req.value(forHTTPHeaderField: "Authorization") == "Bearer id2")
         #expect((r.google.writes[0]["update"] as! [String: Any])["name"] as? String == "projects/p/databases/(default)/documents/shuttle/current")
@@ -207,6 +222,47 @@ let monday = at("2027-01-04 16:00:00")
         // The first reading after signal returns goes out at once, with the right stop.
         #expect((r.google.stored?["next"] as? [String: String])?["integerValue"] == "2")
         #expect(r.sharer.lastSent == monday + back)
+    }
+
+    /// Drives the usual loop and returns the rig, `start` seconds into Monday afternoon.
+    func drive(_ r: Rig, from start: Double = 0) async throws {
+        let trip = try #require(Self.trips.first { $0.name == "usual" })
+        for x in trip.readings { await r.tick(monday + start + x[0]!, Self.fix(x, from: monday + start)) }
+    }
+
+    @Test func learnsFromARideAndSharesOnlyAverages() async throws {
+        let r = Rig()
+        try await drive(r)
+        let kept = try #require(r.settings.string(forKey: "averages"))
+        #expect(kept.contains("Lowell Road|to town") && kept.contains("weekday-early"))
+        #expect(!kept.contains("2027") && !kept.contains("42.4"))
+        try await drive(r, from: 1200) // the upload waits 15 minutes between tries
+        let shared = try #require(r.google.averages)
+        #expect(shared.contains("Lowell Road|to town") && r.google.averagesWrites <= 3)
+        #expect(r.sharer.status == .sharing)
+    }
+
+    @Test func aNewPhoneCarriesOn() async throws {
+        let old = Rig(); try await drive(old); let known = try #require(old.settings.string(forKey: "averages"))
+        let new = Rig(); new.google.averages = known; new.google.averagesStatus = 200
+        await new.tick(monday)
+        #expect(new.settings.string(forKey: "averages") == known && new.google.averagesWrites == 0)
+    }
+
+    @Test func aNewPhoneWithBadSignalStillKeepsTheOldAverages() async throws {
+        let old = Rig(); try await drive(old); let known = try #require(old.settings.string(forKey: "averages"))
+        let new = Rig(); new.google.averages = known; new.google.averagesStatus = 500 // the first look fails
+        try await drive(new)
+        new.google.averagesStatus = 200
+        await new.tick(monday + 2400)
+        #expect(new.google.averages == known && new.settings.string(forKey: "averages") == known)
+    }
+
+    @Test func troubleWithAveragesNeverStopsThePosition() async throws {
+        let r = Rig(); r.google.averagesStatus = 403; r.google.refuseAverages = true
+        try await drive(r)
+        #expect(r.sharer.status == .sharing && r.google.averages == nil && r.google.active == true)
+        #expect(r.google.requests.filter { $0.httpBody == nil }.count <= 2)
     }
 
     @Test func triesAgainSoonAfterAFailedSend() async {

@@ -109,7 +109,7 @@ test('where the map has no roads there is still a rough time', () => {
 });
 
 test('the driver app carries the same files', () => {
-  for (const [ours, app] of [['js/roads.js', 'roads.js.txt'], ['js/trip.js', 'trip.js.txt'], ['data/roads.json', 'roads.json']]) {
+  for (const [ours, app] of [['js/roads.js', 'roads.js.txt'], ['js/trip.js', 'trip.js.txt'], ['js/learn.js', 'learn.js.txt'], ['data/roads.json', 'roads.json']]) {
     assert.ok(file(`assets/${ours}`) === file(`driver-app/Core/Shared/${app}`), `${ours} changed: run driver-app/sync.sh`);
   }
 });
@@ -146,6 +146,12 @@ test('the next three rides follow the van', () => {
   assert.equal(shown({ ...LIVE, mode: 'boarding', atStop: 0, nextStop: 1 }, monday(16, 0))[1], 'Here now 4:07 4:11');
   assert.equal(shown({ ...LIVE, mode: 'boarding', atStop: 2, nextStop: 0 }, monday(16, 0))[1], '– – Here now');
   assert.match(shown({ ...LIVE, estimated: true, nextStop: 1, secondsToNext: 240 }, monday(16, 0))[1], /^– ~4:04/);
+});
+test('waits learned from past rides move the later rides', () => {
+  const waits = [300, 60, 60], van = { ...LIVE, nextStop: 1, secondsToNext: 240 };
+  assert.equal(predictRides({ ...van, waits }, monday(16, 0)).rides[1].stops[0].at - predictRides(van, monday(16, 0)).rides[1].stops[0].at, 4 * 60000);
+  // Before opening, too.
+  assert.match(shown({ kind: 'off', legs: [420, 600, 180], waits }, monday(9, 0))[1], /^~3:45 ~3:55 /);
 });
 test('no ride is promised past closing, or when the van can’t be seen', () => {
   assert.equal(shown({ ...LIVE, nextStop: 0, secondsToNext: 120 }, monday(18, 30)).length, 3);

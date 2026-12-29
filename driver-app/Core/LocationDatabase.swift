@@ -2,7 +2,7 @@ import Foundation
 
 enum WriteResult: Equatable { case saved, tokenRejected, notAllowed, failed }
 
-/// Writes the single document `shuttle/current`. Each write replaces the last, so there is
+/// Writes the document `shuttle/current`, and the averages next to it. Each write replaces the last, so there is
 /// never a trail of where the van has been.
 struct LocationDatabase {
     let config: Config
@@ -25,15 +25,33 @@ struct LocationDatabase {
         return await write(fields, token: token)
     }
 
+    /// Stores what was learned from past rides, next to the position.
+    func share(averages: String, token: String) async -> WriteResult {
+        await write(["model": ["stringValue": averages]], to: "averages", token: token)
+    }
+
+    /// The averages in the database. `.some(nil)` means there are none; nil means no answer.
+    func averages(token: String) async -> String?? {
+        let root = "projects/\(config.projectID)/databases/(default)/documents"
+        var r = URLRequest(url: URL(string: "https://firestore.googleapis.com/v1/\(root)/shuttle/averages")!)
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let (data, status) = try? await http.send(r) else { return nil }
+        if status == 404 { return .some(nil) }
+        guard status == 200, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let fields = json["fields"] as? [String: Any], let model = fields["model"] as? [String: Any],
+              let text = model["stringValue"] as? String else { return nil }
+        return text
+    }
+
     /// Replaces the position with "not sharing".
     func clear(token: String) async -> WriteResult {
         await write(["active": ["booleanValue": false]], token: token)
     }
 
-    private func write(_ fields: [String: Any], token: String) async -> WriteResult {
+    private func write(_ fields: [String: Any], to document: String = "current", token: String) async -> WriteResult {
         let root = "projects/\(config.projectID)/databases/(default)/documents"
         let body: [String: Any] = ["writes": [[
-            "update": ["name": "\(root)/shuttle/current", "fields": fields],
+            "update": ["name": "\(root)/shuttle/\(document)", "fields": fields],
             // Stamped by Google's clock, so a wrong clock on the phone can't fake freshness.
             "updateTransforms": [["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]],
         ] as [String: Any]]]

@@ -4,7 +4,6 @@ import { SCHEDULE, dayKey, LEGS } from './schedule.js?v=3';
 
 const COUNT = 3;
 const SEC = 1000, MIN = 60 * SEC;
-const DWELL = LEGS.map((l) => l.dwell * MIN); // the usual wait at Stop 1, Stop 2, Curtis Center
 
 function hoursOn(now, days = 0) {
   const at = ([h, m]) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d; };
@@ -24,6 +23,8 @@ export function predictRides(van, now) {
   const t = now.getTime(), { open, close } = hoursOn(now);
   // Drive times to Curtis Center, Stop 1 and Stop 2, each from the stop before.
   const legs = van.legs ? van.legs.map((s) => s * SEC) : [LEGS[2], LEGS[0], LEGS[1]].map((l) => l.drive * MIN);
+  // The wait at Stop 1, Stop 2 and Curtis Center: learned from past rides, or the usual one.
+  const DWELL = van.waits ? [1, 2, 0].map((i) => van.waits[i] * SEC) : LEGS.map((l) => l.dwell * MIN);
   const loop = legs[1] + DWELL[0] + legs[2] + DWELL[1] + legs[0];
   // Rides one after another from `leave`. The last one is back at Curtis Center by `end`.
   const series = (leave, end, count) => {

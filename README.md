@@ -16,6 +16,7 @@ A landing page for the Middlesex School town shuttle: a live 3D map of the shutt
 - `assets/js/route.js`, `van.js`, `freshness.js`: place a GPS reading on the route, move the van smoothly between readings, and tell how old a reading is
 - `assets/js/demo.js`: **temporary** made-up van, labeled Demo (see below)
 - `assets/js/schedule.js`: service hours and typical drive times
+- `assets/js/learn.js`: averages of past rides, made by the phone and read by the site
 - `assets/js/rides.js`: predicts the next three rides from where the van is
 - `assets/js/pickup.js`, `assets/css/pickup.css`: pickup sign-up, paused and not loaded (its page markup is in commit 5406a1c)
 - `assets/js/auth.js`, `assets/js/firebase-config.js`: Google sign-in (@mxschool.edu only) and pickup storage in Firestore

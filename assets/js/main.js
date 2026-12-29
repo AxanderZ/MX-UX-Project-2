@@ -1,6 +1,6 @@
 import { STOPS, SCHEDULE, dayKey, formatClock } from './schedule.js?v=3';
-import { predictRides, rideAt, rideTime } from './rides.js?v=1';
-import { getVan, trackerReady } from './tracker.js?v=4';
+import { predictRides, rideAt, rideTime } from './rides.js?v=2';
+import { getVan, trackerReady } from './tracker.js?v=5';
 
 const { gsap } = window;
 const $ = (s, root = document) => root.querySelector(s);

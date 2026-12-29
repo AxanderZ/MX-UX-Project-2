@@ -67,6 +67,18 @@ test('the phone can only store one valid position near the route', async () => {
   await assertFails(setDoc(doc(phone(), 'shuttle/history1'), van()));
   await assertFails(getDocs(collection(student(), 'shuttle')));
 });
+test('averages: students read them, only the phone writes them', async () => {
+  const a = (db) => doc(db, 'shuttle/averages'), good = { model: '{"v":1}', updatedAt: serverTimestamp() };
+  await assertFails(setDoc(a(student()), good));
+  await assertSucceeds(setDoc(a(phone()), good));
+  await assertSucceeds(getDoc(a(student())));
+  await assertSucceeds(getDoc(a(phone())));
+  await assertFails(getDoc(a(env.unauthenticatedContext().firestore())));
+  await assertFails(getDoc(a(as('x', 'a@gmail.com'))));
+  await assertFails(getDoc(a(as('s1', 'student@mxschool.edu', true, ago(31)))));
+  for (const b of [{ ...good, lat: 42 }, { ...good, model: 5 }, { ...good, model: 'x'.repeat(60001) }, { model: '{}' }]) await assertFails(setDoc(a(phone()), b));
+  await assertFails(deleteDoc(a(phone())));
+});
 test('pickup rules still work', async () => {
   const p = { uid: 's1', name: 'Sam', email: 'student@mxschool.edu', stop: 'stop1', date: '2027-01-04', time: '15:52', createdAt: serverTimestamp() };
   await assertSucceeds(setDoc(doc(student(), 'pickups/a'), p));

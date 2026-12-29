@@ -146,6 +146,20 @@ export function watchShuttle(cb) {
   });
 }
 
+/** What the shuttle's phone has learned from past rides (see learn.js), or null. */
+export async function readAverages() {
+  if (isDemo) return null;
+  await ready;
+  const { fs, db } = fb;
+  try {
+    const model = (await fs.getDoc(fs.doc(db, 'shuttle', 'averages'))).data()?.model;
+    return typeof model === 'string' ? model : null;
+  } catch (err) {
+    console.info('No averages available:', err.code ?? err); // the usual drive times still work
+    return null;
+  }
+}
+
 /* ---------- Pickups ----------
    One document per request: { uid, name, email, stop: 'stop1' | 'stop2',
    date: 'YYYY-MM-DD', time: 'HH:MM', createdAt }. */
