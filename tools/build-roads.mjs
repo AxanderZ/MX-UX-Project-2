@@ -73,7 +73,10 @@ const nameId = (n) => { let i = names.indexOf(n); if (i < 0) i = names.push(n) -
 // Vans don't reach the posted limit in the center of town, with its lights, crossings and parked
 // cars. These two numbers make the usual loop take the drive times in schedule.js (7, 3, 7 min).
 const TOWN = 0.52, OPEN = 1.2;
-const pace = (e) => { const [x, z] = mid(e); return Math.round(e.mph * (Math.min(...[1, 2].map((i) => Math.hypot(x - stops[i][0], z - stops[i][1]))) < 550 ? TOWN : OPEN) * 10) / 10; };
+// Narrow streets the van doesn't use. At the usual speed they'd look a few seconds quicker than
+// Belknap Street, its real way home.
+const AVOID = ['Middle Street', 'Academy Lane'], NARROW = 0.6;
+const pace = (e) => { const [x, z] = mid(e); return Math.round(e.mph * (AVOID.includes(e.name) ? NARROW : 1) * (Math.min(...[1, 2].map((i) => Math.hypot(x - stops[i][0], z - stops[i][1]))) < 550 ? TOWN : OPEN) * 10) / 10; };
 const rows = edges.map((e) => [
   id(e.a), id(e.b), pace(e), (e.one ? 1 : 0) | (e.service ? 2 : 0) | (weak(e) ? 4 : 0), nameId(e.name),
   e.p.slice(1, -1).flatMap((n) => pos.get(n).map((v) => Math.round(v * 10))),

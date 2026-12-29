@@ -46,7 +46,8 @@ final class Sharer: ObservableObject {
     private var lastAttempt: Date?
     private var lastResult: WriteResult = .saved
     private var busy = false
-    private lazy var nextStop = NextStop(averages: averages)
+    private lazy var nextStop = NextStop(averages: averages, ride: settings.string(forKey: "ride"))
+    private var rideSaved: Date?
     private var lastAveragesAttempt: Date?
     private var answer: NextStop.Answer?
     private var lastFollowed: Date?
@@ -131,7 +132,13 @@ final class Sharer: ObservableObject {
         guard obstacle(at: now) == nil, let fix else { return }
         if let lastFollowed, fix.time >= lastFollowed, fix.time.timeIntervalSince(lastFollowed) < 2 { return }
         lastFollowed = fix.time
+        let before = answer
         answer = nextStop?.update(fix)
+        // If the app is closed or the phone restarts, the ride carries on from here.
+        if answer != before || rideSaved.map({ abs(fix.time.timeIntervalSince($0)) >= 10 }) ?? true, let ride = nextStop?.ride() {
+            settings.set(ride, forKey: "ride")
+            rideSaved = fix.time
+        }
         if let nextStop, nextStop.hasNews, let text = nextStop.averages() {
             averages = text
             averagesToSend = true

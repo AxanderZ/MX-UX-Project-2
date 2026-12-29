@@ -27,7 +27,7 @@ service cloud.firestore {
         (d.active == false && d.keys().hasOnly(['active', 'updatedAt']))
         || (d.active == true
           && d.keys().hasAll(['active', 'lat', 'lng', 'accuracy', 'recordedAt', 'updatedAt'])
-          && d.keys().hasOnly(['active', 'lat', 'lng', 'accuracy', 'recordedAt', 'updatedAt', 'speed', 'heading', 'next', 'at'])
+          && d.keys().hasOnly(['active', 'lat', 'lng', 'accuracy', 'recordedAt', 'updatedAt', 'speed', 'heading', 'next', 'at', 'likely'])
           && d.lat is number && d.lat >= 42.442 && d.lat <= 42.514
           && d.lng is number && d.lng >= -71.390 && d.lng <= -71.333
           && d.accuracy is number && d.accuracy >= 0 && d.accuracy <= 100
@@ -36,7 +36,9 @@ service cloud.firestore {
           && (!('heading' in d) || d.heading is number)
           // The next stop, and the stop it's standing at: 0 Curtis Center, 1 Stop 1, 2 Stop 2.
           && (!('next' in d) || d.next in [0, 1, 2])
-          && (!('at' in d) || d.at in [0, 1, 2])));
+          && (!('at' in d) || d.at in [0, 1, 2])
+          // The next stop is only the best guess.
+          && (!('likely' in d) || d.likely is bool)));
     }
 
     // Where the van is now. One document that is overwritten, so no history is kept.

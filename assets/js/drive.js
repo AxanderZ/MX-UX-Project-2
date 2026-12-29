@@ -1,6 +1,6 @@
 // A pretend van on the real road network, for the demo and the tests. It drives between stops
 // and through detours, waits at stops and red lights, and reports positions the way a phone does.
-import { createRoads } from './roads.js?v=2';
+import { createRoads } from './roads.js?v=3';
 
 /**
  * `data` is roads.json. `plan` lists where to go: { stop: 0..2, wait: seconds } to serve a stop,

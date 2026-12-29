@@ -43,6 +43,7 @@ test('the approved phone can share, and stop sharing', async () => {
   await assertSucceeds(setDoc(at(phone()), van({ speed: 9.5, heading: 180 })));
   await assertSucceeds(setDoc(at(phone()), van({ next: 2, at: 1 })));
   await assertSucceeds(setDoc(at(phone()), van({ next: 0 })));
+  await assertSucceeds(setDoc(at(phone()), van({ next: 1, likely: true })));
   await assertSucceeds(setDoc(at(phone()), { active: false, updatedAt: serverTimestamp() }));
 });
 test('nobody else can fake the position', async () => {
@@ -60,7 +61,7 @@ test('nobody can approve themselves or see the approved list', async () => {
   }
 });
 test('the phone can only store one valid position near the route', async () => {
-  const bad = [van({ lat: 42.36 }), van({ lng: -71.06 }), van({ lat: '42.4585' }), van({ accuracy: 500 }), van({ accuracy: -1 }), van({ note: 'x' }), van({ next: 3 }), van({ next: '1' }), van({ at: -1 }),
+  const bad = [van({ lat: 42.36 }), van({ lng: -71.06 }), van({ lat: '42.4585' }), van({ accuracy: 500 }), van({ accuracy: -1 }), van({ note: 'x' }), van({ next: 3 }), van({ next: '1' }), van({ next: 1, likely: 'yes' }), van({ at: -1 }),
     van({ speed: 'fast' }), van({ updatedAt: Timestamp.fromMillis(0) }), van({ recordedAt: 'now' }), without(van(), 'lat'), without(van(), 'updatedAt'),
     without(van(), 'active'), van({ active: false })];
   for (const b of bad) await assertFails(setDoc(at(phone()), b));

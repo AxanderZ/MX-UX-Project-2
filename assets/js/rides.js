@@ -57,7 +57,7 @@ export function predictRides(van, now) {
         at += DWELL[(i + 2) % 3] / 2;
       } else {
         at += here === null && i === van.nextStop ? van.secondsToNext * SEC : legs[i];
-        stops.push({ at, state: van.estimated ? 'about' : 'due' });
+        stops.push({ at, state: van.estimated || van.likely ? 'about' : 'due' });
         at += DWELL[i - 1];
       }
     }

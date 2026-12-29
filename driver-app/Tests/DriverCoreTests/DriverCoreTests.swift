@@ -16,6 +16,7 @@ final class FakeGoogle: HTTP, @unchecked Sendable {
     var averagesStatus = 404
     var averagesWrites = 0
     var refuseAverages = false
+    var oldRules = false // published before `likely` existed
     var duringAuth: (() async -> Void)?
 
     func send(_ r: URLRequest) async throws -> (Data, Int) {
@@ -35,6 +36,7 @@ final class FakeGoogle: HTTP, @unchecked Sendable {
                 averagesWrites += 1
                 return (Data(), 200)
             }
+            if oldRules, (write["fields"] as! [String: Any])["likely"] != nil { return (Data(), 403) }
             if writeStatus == 200 { writes.append((body["writes"] as! [[String: Any]])[0]) }
             return (Data(), writeStatus)
         }
@@ -110,7 +112,7 @@ let monday = at("2027-01-04 16:00:00")
         #expect(req.url!.absoluteString == "https://firestore.googleapis.com/v1/projects/p/databases/(default)/documents:commit")
         #expect(req.value(forHTTPHeaderField: "Authorization") == "Bearer id2")
         #expect((r.google.writes[0]["update"] as! [String: Any])["name"] as? String == "projects/p/databases/(default)/documents/shuttle/current")
-        #expect(Set(r.google.stored!.keys) == ["active", "lat", "lng", "accuracy", "recordedAt", "speed", "heading", "next"])
+        #expect(Set(r.google.stored!.keys) == ["active", "lat", "lng", "accuracy", "recordedAt", "speed", "heading", "next", "likely"])
         #expect((r.google.stored!["recordedAt"] as! [String: String])["timestampValue"] == "2027-01-04T21:00:00.000Z")
         #expect(r.google.requests.allSatisfy { !$0.url!.absoluteString.contains("key=") })
     }
@@ -240,6 +242,31 @@ let monday = at("2027-01-04 16:00:00")
         let shared = try #require(r.google.averages)
         #expect(shared.contains("Lowell Road|to town") && r.google.averagesWrites <= 3)
         #expect(r.sharer.status == .sharing)
+    }
+
+    @Test(arguments: ["usual", "skip1", "skip2"]) func restartingMidRideForgetsNothing(_ name: String) async throws {
+        let trip = try #require(Self.trips.first { $0.name == name })
+        let whole = try #require(NextStop())
+        for cut in stride(from: 100.0, to: trip.readings.last![0]! - 100, by: 240) {
+            let whole = cut == 100 ? whole : try #require(NextStop())
+            var r = Rig()
+            for x in trip.readings {
+                let t = monday + x[0]!, f = Self.fix(x, from: monday), truth = whole.update(f)
+                if x[0]! == cut { r = Rig(settings: r.settings) } // the app starts again
+                if x[0]! >= cut, x[0]! < cut + 40 { continue }
+                await r.tick(t, f)
+                if x[0]! > cut + 100, x[0]!.truncatingRemainder(dividingBy: 10) == 0, let sent = r.google.stored?["next"] as? [String: String] {
+                    let said = sent["integerValue"], now = truth.map { String($0.next) }
+                    if r.google.writes.count > 0, (r.google.stored!["recordedAt"] as! [String: String])["timestampValue"] == LocationDatabase.timestamp(t) { #expect(said == now) }
+                }
+            }
+        }
+    }
+
+    @Test func oldRulesStillGetThePosition() async {
+        let r = Rig(); r.google.oldRules = true
+        await r.tick(monday)
+        #expect(r.sharer.status == .sharing && r.google.stored?["next"] != nil && r.google.stored?["likely"] == nil)
     }
 
     @Test func aNewPhoneCarriesOn() async throws {

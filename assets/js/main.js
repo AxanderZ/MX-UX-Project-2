@@ -1,6 +1,6 @@
 import { STOPS, SCHEDULE, dayKey, formatClock } from './schedule.js?v=3';
-import { predictRides, rideAt, rideTime } from './rides.js?v=2';
-import { getVan, trackerReady } from './tracker.js?v=5';
+import { predictRides, rideAt, rideTime } from './rides.js?v=3';
+import { getVan, trackerReady } from './tracker.js?v=6';
 
 const { gsap } = window;
 const $ = (s, root = document) => root.querySelector(s);
@@ -16,7 +16,7 @@ document.documentElement.classList.add('js');
 let map = null;
 const mapEl = $('[data-map]');
 // Bump ?v= with map changes: GitHub Pages lets browsers cache files for 10 minutes.
-const mapReady = import('./map.js?v=7')
+const mapReady = import('./map.js?v=8')
   .then(async (mod) => ({
     map: await mod.createMap({ container: mapEl, canvas: $('[data-map-canvas]'), labels: $('[data-map-labels]') }),
     REST: mod.REST,
@@ -171,10 +171,10 @@ function describe(s) {
     const from = Math.floor(s.range[0] / 60), to = Math.max(1, Math.ceil(s.range[1] / 60));
     return { label: 'Next stop, estimated', stop, num: from < 1 ? `<${to}` : `${from}–${to}`, unit: 'min', time: last };
   }
-  if (s.secondsToNext < 45 && !s.about) return { label: 'Next stop', stop, num: 'Now', unit: '', time: 'Pulling in' };
+  if (s.secondsToNext < 45 && !s.about) return { label: s.likely ? 'Likely next stop' : 'Next stop', stop, num: 'Now', unit: '', time: 'Pulling in' };
   const minutes = String(Math.ceil(s.secondsToNext / 60));
-  if (s.about) return { label: 'Next stop', stop, num: `~${minutes}`, unit: 'min', time: 'Rough estimate' };
-  return { label: 'Next stop', stop, num: minutes, unit: 'min', time: `Arrives ${formatClock(new Date(now.getTime() + s.secondsToNext * 1000))}` };
+  if (s.about) return { label: s.likely ? 'Likely next stop' : 'Next stop', stop, num: `~${minutes}`, unit: 'min', time: 'Rough estimate' };
+  return { label: s.likely ? 'Likely next stop' : 'Next stop', stop, num: minutes, unit: 'min', time: `Arrives ${formatClock(new Date(now.getTime() + s.secondsToNext * 1000))}` };
 }
 
 const PILL = { connecting: 'Connecting', live: 'Live', estimated: 'Estimated', lost: 'Signal lost', off: 'Not sharing', demo: 'Demo' };
@@ -232,7 +232,7 @@ function renderStops() {
     const isNext = s.mode === 'driving' && !s.lost && s.nextStop === i;
     row.classList.toggle('is-here', isHere);
     row.classList.toggle('is-next', isNext);
-    $('[data-stop-badge]', row).textContent = isHere ? 'Shuttle is here' : isNext ? 'Shuttle heading here' : '';
+    $('[data-stop-badge]', row).textContent = isHere ? 'Shuttle is here' : isNext ? (s.likely ? 'Shuttle likely heading here' : 'Shuttle heading here') : '';
   });
 }
 

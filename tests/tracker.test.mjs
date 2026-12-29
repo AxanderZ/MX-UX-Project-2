@@ -54,6 +54,73 @@ test('one wild GPS reading changes nothing', () => {
     assert.equal(trip.update(r, s * 1000).next, 1, `${s}s`);
   }
 });
+/** Seconds from the turn-off until the phone names the right stop, for a ride that skips one. */
+function noticed(plan, skipped) {
+  const drive = createDrive(data, plan), trip = createTrip(roads);
+  let least = Infinity, turn = 0, served = skipped === 1;
+  for (let s = 0; s < drive.length; s += 2) {
+    const w = drive.at(s), a = trip.update(reading(w), s * 1000);
+    if (w.at !== null) { served = true; continue; }
+    if (!served) continue;
+    const left = roads.time(trip.place, skipped);
+    if (left < least) { least = left; turn = s; }
+    if (a.at === null && a.next === w.next) return s - turn;
+  }
+  return Infinity;
+}
+test('a skipped stop is noticed within 30 seconds of the turn-off', () => {
+  assert.ok(noticed([{ stop: 2 }, { stop: 0 }], 1) <= 30);
+  assert.ok(noticed([{ stop: 1 }, { stop: 0 }], 2) <= 30);
+});
+const RIDES = [[1, 2, 0], [1, 0], [2, 0]].map((ride) => ride.map((stop) => ({ stop })));
+test('the expected rides are never marked as a guess for long', () => {
+  for (const plan of RIDES) {
+    const drive = createDrive(data, plan), trip = createTrip(roads);
+    let likely = 0;
+    for (let s = 0; s < drive.length; s += 2) if (trip.update(reading(drive.at(s)), s * 1000).likely) likely += 2;
+    assert.ok(likely <= (plan.length === 3 ? 0 : 30), `${plan.map((p) => p.stop)}: ${likely} s`);
+  }
+});
+test('a restart in the middle of a ride changes nothing', () => {
+  for (const plan of RIDES) {
+    const drive = createDrive(data, plan);
+    for (let cut = 60; cut < drive.length - 100; cut += 90) {
+      const whole = createTrip(roads);
+      let trip = createTrip(roads);
+      for (let s = 0; s < drive.length; s += 2) {
+        const r = reading(drive.at(s)), a = whole.update(r, s * 1000);
+        if (s >= cut && s < cut + 60) { if (trip) { trip = createTrip(roads, trip.save()); } continue; }
+        const b = trip.update(r, s * 1000);
+        if (s > cut + 110) assert.deepEqual([b.next, b.at], [a.next, a.at], `${plan.map((p) => p.stop)}, restarted at ${cut}, ${s}s`);
+      }
+    }
+  }
+});
+test('a saved ride that is damaged or old is ignored, and holds no position', () => {
+  const drive = createDrive(data, RIDES[0]), r = reading(drive.at(900)), trip = createTrip(roads);
+  for (let s = 0; s < 900; s += 2) trip.update(reading(drive.at(s)), s * 1000);
+  const saved = trip.save();
+  assert.ok(!/42\.|71\.|"x"|"z"|lat/.test(saved));
+  assert.ok(!createTrip(roads, saved).update(r, 902000).likely, 'carries on');
+  for (const [bad, t] of [['', 902000], ['{"next":0', 902000], ['{"next":7,"t":900000}', 902000], ['{"next":1,"t":900000,"open":[1],"best":["x",1,2]}', 902000], [saved, 898000 + 601000], [saved, 5000]]) {
+    assert.equal(createTrip(roads, bad).update(r, t).likely, true, bad);
+  }
+});
+test('the demo knows the next stop whenever the page is opened', async (t) => {
+  const { startDemo } = await import('../assets/js/demo.js');
+  const drive = createDrive(data, RIDES[0]), open = new Date(2027, 0, 4, 15, 45).getTime();
+  const loop = Math.ceil(drive.length / 60) * 60;
+  for (let s = 45; s < drive.length; s += 25) {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: open + (loop + s) * 1000 });
+    const sent = [];
+    startDemo(data, (r, at) => sent.push([r, at])).stop();
+    t.mock.timers.reset();
+    assert.ok(sent.length >= 1 && sent.length <= 6);
+    const [r, at] = sent.at(-1), w = drive.at((at - open) / 1000 - loop), before = drive.at((at - open) / 1000 - loop - 30);
+    if (w.at !== null || before.at !== null) continue;
+    if (roads.toStop(w, w.next) > 80) assert.deepEqual([r.next, r.likely], [w.next, undefined], `opened ${s}s into the ride`);
+  }
+});
 test('switched on in the middle of a run', () => {
   for (const [s, next] of [[200, 1], [900, 0]]) {
     const drive = createDrive(data, [{ stop: 1 }, { stop: 2 }, { stop: 0 }]);
@@ -159,6 +226,8 @@ test('the roads line up with the drawn map', () => {
   for (const i of [0, 1, 2]) {
     const start = net.place({ ...net.toLatLng(net.stops[(i + 2) % 3]), accuracy: 0 });
     assert.ok(net.toStop(start, (i + 2) % 3) < 12, `stop ${(i + 2) % 3} is on a road`);
+    // Leaving Stop 2 the way it came in, it's Belknap Street, not the side streets next to it.
+    if (i === 0) for (const p of net.path(net.path(net.place({ ...net.toLatLng(net.stops[1]), accuracy: 0 }), 2).end, 0)) assert.ok(off(p) < 3, 'the way home is the drawn one');
     const far = net.path(start, i).filter((p) => off(p) > 3 && net.toStop(p, (i + 2) % 3) > 120);
     assert.deepEqual(far, [], `the usual way to stop ${i} is the drawn one`);
   }

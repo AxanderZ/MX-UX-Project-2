@@ -11,7 +11,7 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
-import { loadData } from './route.js?v=3';
+import { loadData } from './route.js?v=4';
 
 const RED = 0xd31245;
 // Resting camera angle; main.js tweens to these after the intro.

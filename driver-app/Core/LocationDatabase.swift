@@ -21,7 +21,11 @@ struct LocationDatabase {
         if let stop {
             fields["next"] = ["integerValue": String(stop.next)]
             if let at = stop.at { fields["at"] = ["integerValue": String(at)] }
+            if stop.likely { fields["likely"] = ["booleanValue": true] }
         }
+        let result = await write(fields, token: token)
+        // Rules published before `likely` existed refuse it. The position matters more.
+        guard result == .notAllowed, fields.removeValue(forKey: "likely") != nil else { return result }
         return await write(fields, token: token)
     }
 

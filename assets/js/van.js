@@ -19,6 +19,9 @@ export function createVan(roads) {
   let slip = { x: 0, z: 0 };     // offset that melts away when the van changes roads
   let turned = null;             // heading drawn
   const legs = [0, 1, 2].map((i) => roads.time(roads.place({ ...roads.toLatLng(roads.stops[(i + 2) % 3]), accuracy: 0 }), i)); // usual drive to each stop
+  // The van leaves Stop 2 the way it was facing when it came in, up Belknap Street.
+  const in2 = roads.path(roads.place({ ...roads.toLatLng(roads.stops[1]), accuracy: 0 }), 2);
+  if (in2) legs[0] = roads.time(in2.end, 0);
   let real = 0, typical = 0;     // seconds driven lately, and how long that usually takes
 
   // How this trip compares with a typical one: 1.2 means traffic is a fifth slower.
@@ -83,7 +86,7 @@ export function createVan(roads) {
     }
     // Parked at a stop, or somewhere without roads, it stays where it was seen.
     const path = (at === null && roads.path(place, r.next)) || [{ x: place.x, z: place.z, m: 0, t: 0, weak: false }];
-    fix = { t, place, speed: r.speed ?? 0, next: r.next, at, path, way: at === null ? path : roads.path(place, r.next) ?? path, off: place.lane === undefined };
+    fix = { t, place, speed: r.speed ?? 0, next: r.next, likely: !!r.likely, at, path, way: at === null ? path : roads.path(place, r.next) ?? path, off: place.lane === undefined };
 
     const old = line;
     line = path; base = 0;
@@ -131,7 +134,7 @@ export function createVan(roads) {
     const out = {
       x: p.x + slip.x, z: p.z + slip.z, heading: ((turned % 360) + 360) % 360,
       way: fix.way, gone: fix.at === null ? Math.max(0, shown - base) : 0, // the road ahead, and how much of it is behind
-      legs, nextStop: fix.next, silent: age, estimated: age > LATE, lost: age > (weak ? GIVE_UP_WEAK : GIVE_UP),
+      legs, nextStop: fix.next, likely: fix.likely, silent: age, estimated: age > LATE, lost: age > (weak ? GIVE_UP_WEAK : GIVE_UP),
     };
     if (out.lost) { out.x = fix.place.x; out.z = fix.place.z; } // where it was last seen, no guessing
     if (fix.at !== null) return { ...out, mode: 'boarding', atStop: fix.at, progress: fix.at / 3 };

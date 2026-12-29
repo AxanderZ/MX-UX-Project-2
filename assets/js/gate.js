@@ -31,7 +31,7 @@ async function open() {
   opened = true;
   document.body.append(document.querySelector('[data-app]').content.cloneNode(true));
   try {
-    await Promise.all([import('./main.js?v=13'), import('./account.js?v=7')]);
+    await Promise.all([import('./main.js?v=14'), import('./account.js?v=7')]);
   } catch (err) {
     console.warn('App unavailable', err);
     ask('StripeRide didn’t finish loading. Reload the page to try again.');

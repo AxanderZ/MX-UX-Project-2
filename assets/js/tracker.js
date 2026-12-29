@@ -8,13 +8,13 @@
 //   off         not sharing: paused, outside service hours, or silent for a long time
 //   demo        made-up movement, see demo.js (`estimated` and `lost` are set on it as well)
 import { watchShuttle, readAverages } from './auth.js?v=6';
-import { loadRoads } from './route.js?v=3';
-import { createRoads } from './roads.js?v=2';
-import { createTrip } from './trip.js?v=2';
+import { loadRoads } from './route.js?v=4';
+import { createRoads } from './roads.js?v=3';
+import { createTrip } from './trip.js?v=3';
 import { createAverages, timeOfWeek } from './learn.js?v=1';
-import { createVan } from './van.js?v=4';
+import { createVan } from './van.js?v=5';
 import { createFreshness } from './freshness.js?v=1';
-import { DEMO, demoForced, startDemo } from './demo.js?v=3';
+import { DEMO, demoForced, startDemo } from './demo.js?v=4';
 
 const SEEN = 'striperide.vanSeen';
 const seen = () => { try { return localStorage.getItem(SEEN) === '1'; } catch { return false; } };

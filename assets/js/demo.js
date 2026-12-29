@@ -13,8 +13,8 @@
 //   ?demo=skip1    drives past Stop 1       ?demo=signal   loses signal on Lowell Road
 //   ?demo=skip2    heads home after Stop 1  ?demo=detour   takes other roads both ways
 import { SCHEDULE, dayKey, LOOP_MIN, simNow } from './schedule.js?v=3';
-import { createDrive } from './drive.js?v=2';
-import { createTrip } from './trip.js?v=2';
+import { createDrive } from './drive.js?v=3';
+import { createTrip } from './trip.js?v=3';
 
 export const DEMO = true;
 
@@ -34,7 +34,7 @@ PLANS.signal = PLANS.usual;
 export function startDemo(data, send, plan = params.get('demo')) {
   const special = plan in PLANS;
   const drive = createDrive(data, PLANS[special ? plan : 'usual']);
-  const trip = createTrip(drive.roads);
+  let trip = createTrip(drive.roads);
   // The van's day in seconds: special cases start now, the usual one follows the timetable.
   const begin = Date.now();
   const clock = () => simNow().getTime();
@@ -52,13 +52,20 @@ export function startDemo(data, send, plan = params.get('demo')) {
     const reading = { ...drive.roads.toLatLng({ x: v.x + blur(), z: v.z + blur() }), speed: v.at === null ? v.speed : 0, heading: v.heading, accuracy: 6 };
     const answer = trip.update(reading, ms);
     const quiet = plan === 'signal' && drive.roads.weakAt(v);
-    if (Math.round(ms / 2000) % 5 === 0 && !quiet) send({ ...reading, ...answer }, ms);
+    if (ms > clock() - 60000 && Math.round(ms / 2000) % 5 === 0 && !quiet) send({ ...reading, ...answer }, ms);
   }
+  // The phone sees the whole ride, and the next stop depends on which ones were served. So start
+  // from when this ride left Curtis Center, however far along it is by now.
+  const rideStart = (now) => {
+    const from = special ? now - (seconds(now) % loop) * 1000 : Math.min(now - 40000, now - (((seconds(now) % loop) + loop) % loop) * 1000);
+    trip = createTrip(drive.roads);
+    return Math.floor(from / 2000) * 2000;
+  };
   // The phone looks at its GPS every two seconds. Catch up on what the clock has passed since.
-  let done = Math.floor((special ? begin : clock() - 40000) / 2000) * 2000;
+  let done = rideStart(clock());
   const tick = () => {
     const now = clock();
-    if (now - done > 600000) done = Math.floor(now / 2000) * 2000 - 600000;
+    if (now - done > 600000) done = Math.max(done, rideStart(now)); // the page was asleep
     while (done + 2000 <= now) step(done += 2000);
   };
   tick();
