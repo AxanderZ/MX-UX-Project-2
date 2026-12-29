@@ -1,7 +1,7 @@
 // Opens the real website in Chrome and tries it as different visitors. Google's sign-in code is
 // replaced by a small stand-in, so any account can be tried and nothing reaches the real project.
 //   node --test tests/site.test.mjs      (set CHROME to use another browser)
-import { test, before, after } from 'node:test';
+import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import path from 'node:path';
@@ -146,9 +146,9 @@ const VAN = { active: true, lat: 42.4712, lng: -71.3563, speed: 11, heading: 160
 const MONDAY_9AM = '2027-01-04T14:00:00Z', MONDAY_4PM = '2027-01-04T21:00:00Z';
 
 /* ---------- Getting in ---------- */
-test('the login page', together, async (t) => {
+describe('the login page', together, () => {
   for (const where of ['', '#times', 'index.html?demo', 'pickup.html']) {
-    t.test(`signed out: /${where} shows only the login`, () => visit(where, {}, async (p) => {
+    test(`signed out: /${where} shows only the login`, () => visit(where, {}, async (p) => {
       await gateAsks(p);
       assert.equal(await p.run(`return ${ATTACHED}`), 0);
       assert.deepEqual(appFiles(p), []);
@@ -159,7 +159,7 @@ test('the login page', together, async (t) => {
     'a lookalike start': { email: 'a@notmxschool.edu' }, 'a subdomain': { email: 'a@x.mxschool.edu' }, 'no email': { email: null },
   };
   for (const [name, o] of Object.entries(wrong)) {
-    t.test(`${name} is turned away`, () => visit('', { pick: { ...student, ...o } }, async (p) => {
+    test(`${name} is turned away`, () => visit('', { pick: { ...student, ...o } }, async (p) => {
       await gateAsks(p);
       await p.run("document.querySelector('[data-gate-signin]').click()");
       await p.until('a reason', "return /isn’t a Middlesex account/.test(document.querySelector('[data-gate-error]').textContent)");
@@ -167,21 +167,21 @@ test('the login page', together, async (t) => {
       assert.deepEqual(appFiles(p), []);
     }));
   }
-  t.test('a sign-in from a month ago has ended', () => visit('', { user: { ...student, days: 31 } }, async (p) => {
+  test('a sign-in from a month ago has ended', () => visit('', { user: { ...student, days: 31 } }, async (p) => {
     await p.until('a reason', "return /30 days/.test(document.querySelector('[data-gate-error]')?.textContent)");
     assert.deepEqual(appFiles(p), []);
   }));
-  t.test('a made-up saved user changes nothing', () => visit('', { setup: "localStorage.setItem('striperide.demoUser', '{\"uid\":\"x\",\"email\":\"a@mxschool.edu\"}');" }, async (p) => {
+  test('a made-up saved user changes nothing', () => visit('', { setup: "localStorage.setItem('striperide.demoUser', '{\"uid\":\"x\",\"email\":\"a@mxschool.edu\"}');" }, async (p) => {
     await gateAsks(p);
     assert.deepEqual(appFiles(p), []);
   }));
-  t.test('inside another page it stays shut, even when signed in', () => visit('__frame', { user: student }, async (p) => {
+  test('inside another page it stays shut, even when signed in', () => visit('__frame', { user: student }, async (p) => {
     const seen = await p.until('a message', "return frames[0].document.querySelector('[data-gate-error]')?.textContent");
     assert.match(seen, /in its own tab/);
     await sleep(500);
     assert.equal(await p.run("return frames[0].document.querySelectorAll('.panel').length"), 0);
   }));
-  t.test('a Middlesex student gets in, looks around, and signs out', () => visit('', { pick: student }, async (p) => {
+  test('a Middlesex student gets in, looks around, and signs out', () => visit('', { pick: student }, async (p) => {
     await gateAsks(p);
     await p.run("document.querySelector('[data-gate-signin]').click()");
     await inside(p);
@@ -195,36 +195,35 @@ test('the login page', together, async (t) => {
 });
 
 /* ---------- Hours, breaks and time zones ---------- */
-const times = async (p) => {
+const times = async (p, status) => {
   await inside(p);
-  await p.until('the times', `${text('[data-times-status]')}`);
-  await sleep(2200); // the panel refreshes every two seconds, after the days off have loaded
-  return p.run(`const q = (s) => document.querySelector(s).textContent; return { status: q('[data-times-status]'), title: q('[data-runs-title]'), first: q('[data-runs] td') , zone: !document.querySelector('[data-zone]').hidden,
+  await p.until(status, `return document.querySelector('[data-times-status]').textContent === ${JSON.stringify(status)} && document.querySelector('[data-runs] td')`);
+  return p.run(`const q = (s) => document.querySelector(s).textContent; return { title: q('[data-runs-title]'), first: q('[data-runs] td') , zone: !document.querySelector('[data-zone]').hidden,
     label: q('[data-status-label]'), eta: q('[data-eta-num]') + ' ' + q('[data-eta-unit]'), time: q('[data-eta-time]'), van: document.body.dataset.van }`);
 };
-test('hours and days off', together, async (t) => {
+describe('hours and days off', together, () => {
   const quiet = { active: false };
   for (const [zone, here] of [['America/New_York', true], ['America/Los_Angeles', false], ['Asia/Shanghai', false]]) {
-    t.test(`Concord’s hours, seen from ${zone}`, () => visit('#times', { user: student, van: quiet, now: MONDAY_9AM, zone }, async (p) => {
-      assert.deepEqual(await times(p), { status: 'Starts today at 3:45 pm.', title: 'First rides today', first: '~3:45 pm', zone: !here, label: 'Not running right now', eta: '~3:45 pm', time: 'From Curtis Center', van: 'off' });
+    test(`Concord’s hours, seen from ${zone}`, () => visit('#times', { user: student, van: quiet, now: MONDAY_9AM, zone }, async (p) => {
+      assert.deepEqual(await times(p, 'Starts today at 3:45 pm.'), { title: 'First rides today', first: '~3:45 pm', zone: !here, label: 'Not running right now', eta: '~3:45 pm', time: 'From Curtis Center', van: 'off' });
     }));
   }
-  t.test('open, but the van isn’t sharing', () => visit('', { user: student, van: quiet, now: MONDAY_4PM, zone: 'Asia/Shanghai' }, async (p) => {
+  test('open, but the van isn’t sharing', () => visit('', { user: student, van: quiet, now: MONDAY_4PM, zone: 'Asia/Shanghai' }, async (p) => {
     await inside(p);
     assert.equal(await p.run(text('[data-status-label]')), 'The van isn’t sharing its location');
     assert.equal(await p.run(text('[data-eta-time]')), 'Service until 7:15 pm');
   }));
   const off = [{ from: '2026-12-19', to: '2027-01-05', name: 'Winter break' }];
-  t.test('a break: says so, and hides the van even if its phone is on', () => visit('#times', { user: student, van: VAN, now: MONDAY_4PM, daysOff: off }, async (p) => {
-    const { zone, ...s } = await times(p);
-    assert.deepEqual(s, { status: 'No shuttle today: Winter break. Back on Wednesday.', title: 'First rides on Wednesday', first: '~3:45 pm', label: 'No shuttle today', eta: '~3:45 pm', time: 'Wednesday, Curtis Center', van: 'off' });
+  test('a break: says so, and hides the van even if its phone is on', () => visit('#times', { user: student, van: VAN, now: MONDAY_4PM, daysOff: off }, async (p) => {
+    const { zone, ...s } = await times(p, 'No shuttle today: Winter break. Back on Wednesday.');
+    assert.deepEqual(s, { title: 'First rides on Wednesday', first: '~3:45 pm', label: 'No shuttle today', eta: '~3:45 pm', time: 'Wednesday, Curtis Center', van: 'off' });
     assert.ok(await p.run("const l = document.querySelector('[data-status-label]'); return l.scrollWidth <= l.clientWidth + 1"));
     assert.deepEqual(p.errors, []);
   }));
-  t.test('the day before a break ends', () => visit('#times', { user: student, van: quiet, now: '2027-01-05T21:00:00Z', daysOff: off }, async (p) => {
-    assert.equal((await times(p)).status, 'No shuttle today: Winter break. Back tomorrow.');
+  test('the day before a break ends', () => visit('#times', { user: student, van: quiet, now: '2027-01-05T21:00:00Z', daysOff: off }, async (p) => {
+    assert.equal((await times(p, 'No shuttle today: Winter break. Back tomorrow.')).title, 'First rides tomorrow');
   }));
-  t.test('a mistake in the file doesn’t break the page', () => visit('', { user: student, van: VAN, now: MONDAY_4PM, daysOff: [{ from: 'Monday' }] }, async (p) => {
+  test('a mistake in the file doesn’t break the page', () => visit('', { user: student, van: VAN, now: MONDAY_4PM, daysOff: [{ from: 'Monday' }] }, async (p) => {
     await inside(p);
     assert.equal(await p.run('return document.body.dataset.van'), 'live');
   }));
@@ -232,8 +231,8 @@ test('hours and days off', together, async (t) => {
 
 /* ---------- Pages nobody is looking at ---------- */
 const HIDE = "const hide = (v) => { Object.defineProperty(document, 'hidden', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };";
-test('hidden pages', together, async (t) => {
-  t.test('stop reading the database after a minute, and catch up when they’re back', () => visit('', {
+describe('hidden pages', together, () => {
+  test('stop reading the database after a minute, and catch up when they’re back', () => visit('', {
     user: student, van: VAN, now: MONDAY_4PM, setup: 'const wait = setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 60000 ? 300 : ms, ...a);',
   }, async (p) => {
     await inside(p);
@@ -242,13 +241,13 @@ test('hidden pages', together, async (t) => {
     await p.run(`${HIDE} hide(false)`);
     await p.until('it starts again', "return db.listening === 1 && db.starts === 2 && document.body.dataset.van === 'live'");
   }));
-  t.test('a phone that froze the page starts over', () => visit('', { user: student, van: VAN, now: MONDAY_4PM }, async (p) => {
+  test('a phone that froze the page starts over', () => visit('', { user: student, van: VAN, now: MONDAY_4PM }, async (p) => {
     await inside(p);
     await p.run(`${HIDE} hide(true); const real = Date.now; Date.now = () => real() + 3600000; hide(false)`);
     assert.deepEqual(await p.run('return [db.listening, db.starts]'), [1, 2]);
     await p.until('live again', "return document.body.dataset.van === 'live'");
   }));
-  t.test('a quick look at another app changes nothing', () => visit('', { user: student, van: VAN, now: MONDAY_4PM }, async (p) => {
+  test('a quick look at another app changes nothing', () => visit('', { user: student, van: VAN, now: MONDAY_4PM }, async (p) => {
     await inside(p);
     await p.run(`${HIDE} hide(true); hide(false)`);
     assert.deepEqual(await p.run('return [db.listening, db.starts, document.body.dataset.van]'), [1, 1, 'live']);
@@ -256,15 +255,15 @@ test('hidden pages', together, async (t) => {
 });
 
 /* ---------- What the page may load ---------- */
-test('only trusted code runs', together, async (t) => {
-  t.test('the app itself needs nothing that is blocked', () => visit('', { user: student, van: VAN, now: MONDAY_4PM }, async (p) => {
+describe('only trusted code runs', together, () => {
+  test('the app itself needs nothing that is blocked', () => visit('', { user: student, van: VAN, now: MONDAY_4PM }, async (p) => {
     await inside(p);
     await p.until('the map', "return document.querySelector('[data-map-canvas]').width > 300 && document.querySelector('[data-map-fallback]').hidden");
     await sleep(1500);
     assert.deepEqual(await p.run('return blocked'), []);
     assert.deepEqual(p.errors, []);
   }));
-  t.test('a script someone slipped in doesn’t run, and can’t send anything out', () => visit('', {}, async (p) => {
+  test('a script someone slipped in doesn’t run, and can’t send anything out', () => visit('', {}, async (p) => {
     await gateAsks(p);
     await p.run(`
       const add = (o) => document.body.append(Object.assign(document.createElement('script'), o));
@@ -275,7 +274,7 @@ test('only trusted code runs', together, async (t) => {
     assert.equal(await p.run('return window.hacked'), undefined);
     assert.ok(!p.asked.some((u) => /evil|other/.test(u)));
   }));
-  t.test('every file is asked for under one version', () => {
+  test('every file is asked for under one version', () => {
     const seen = {};
     const files = ['index.html', ...readdirSync(path.join(root, 'assets/js')).filter((f) => f !== 'pickup.js').map((f) => `assets/js/${f}`)];
     for (const f of files) for (const [, name, v] of readFileSync(path.join(root, f), 'utf8').matchAll(/(?<![\w-])([\w-]+\.(?:js|css|json))\?v=(\d+)/g)) (seen[name] ??= new Set()).add(v);
@@ -309,12 +308,12 @@ const AUDIT = `
   if (document.documentElement.scrollWidth > innerWidth || (panel && panel.scrollWidth > panel.clientWidth)) problems.push('wider than the screen');
   if (document.querySelectorAll('h1').length !== 1) problems.push('needs one main heading');
   return problems;`;
-test('readable and reachable', together, async (t) => {
+describe('readable and reachable', together, () => {
   // 320 wide is also what a laptop shows at 400% zoom.
   for (const [width, height] of [[320, 640], [375, 812], [1280, 800]]) {
-    t.test(`login page at ${width}`, () => visit('', { width, height }, async (p) => { await gateAsks(p); assert.deepEqual(await p.run(AUDIT), []); }));
+    test(`login page at ${width}`, () => visit('', { width, height }, async (p) => { await gateAsks(p); assert.deepEqual(await p.run(AUDIT), []); }));
     for (const tab of ['live', 'stops', 'times']) {
-      t.test(`${tab} at ${width}`, () => visit(`#${tab}`, { user: student, van: VAN, now: MONDAY_4PM, zone: 'Asia/Shanghai', width, height }, async (p) => {
+      test(`${tab} at ${width}`, () => visit(`#${tab}`, { user: student, van: VAN, now: MONDAY_4PM, zone: 'Asia/Shanghai', width, height }, async (p) => {
         await inside(p);
         await sleep(2500); // the opening animation
         assert.deepEqual(await p.run(AUDIT), []);

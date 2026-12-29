@@ -273,15 +273,16 @@ function renderTimes() {
 
 renderState();
 gsap.ticker.add(renderState);
-loadDaysOff();
+function renderPanel() {
+  if (current === 'stops') renderStops();
+  if (current === 'times') renderTimes();
+}
+loadDaysOff().then(renderPanel);
 setInterval(() => { if (!document.hidden) loadDaysOff(); }, 10 * 60000);
 show(location.hash.slice(1) || 'live', { animate: false });
 new ResizeObserver(() => syncInsets(false)).observe($('[data-panel="live"]'));
 window.addEventListener('resize', () => syncInsets(false));
-setInterval(() => {
-  if (current === 'stops') renderStops();
-  if (current === 'times') renderTimes();
-}, 2000);
+setInterval(renderPanel, 2000);
 
 /* ---------- Intro ---------- */
 // The app chrome appears right away; the Live sheet slides in through its CSS transition.
